@@ -1,0 +1,71 @@
+import Link from 'next/link';
+
+export default function ClaudeHome() {
+  const systems = [
+    {
+      id: 'talebrush',
+      name: 'TaleBrush',
+      desc: 'Sketching Stories with Generative Pretrained Language Models.',
+      c1: 'green',
+      v: [
+        { path: 'claude/talebrush', name: 'Fortune Line Sketching' },
+        { path: 'claude/talebrush-palette', name: 'Emotion Palette' },
+        { path: 'claude/talebrush-cards', name: 'Story Beat Cards' },
+        { path: 'claude/talebrush-voice', name: 'Conversational Arc' },
+      ],
+    },
+    {
+      id: 'bubblecursor',
+      name: 'BubbleCursor',
+      desc: 'Enhancing Target Acquisition by Dynamic Resizing of the Cursor\'s Activation Area.',
+      c1: 'red',
+      v: [
+        { path: 'claude/bubblecursor', name: 'Dynamic Bubble' },
+        { path: 'claude/bubblecursor-gravity', name: 'Gravity Wells' },
+        { path: 'claude/bubblecursor-cone', name: 'Directional Cone' },
+        { path: 'claude/bubblecursor-glow', name: 'Proximity Glow' },
+      ],
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-8 font-sans">
+      <div className="max-w-6xl mx-auto">
+        <header className="mb-12 text-center">
+          <div className="flex justify-center gap-4 mb-8">
+            <Link href="/" className="px-6 py-2 rounded-full font-bold text-gray-500 bg-white border hover:bg-gray-100 transition-colors">
+              Gemini Prototypes
+            </Link>
+            <span className="px-6 py-2 rounded-full font-bold text-white bg-violet-600 shadow-md">
+              Claude Prototypes
+            </span>
+          </div>
+          <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Claude Re-Vibed Prototypes</h1>
+          <p className="text-xl text-gray-600 mb-6">HCI paper systems re-implemented and re-imagined by Claude.</p>
+          <Link href="/claude/evaluation" className="inline-block bg-violet-600 text-white font-bold px-8 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md">
+            View Evaluation Rubric & Rankings →
+          </Link>
+        </header>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          {systems.map(s => (
+            <div key={s.id} className="bg-white rounded-xl shadow border p-6 flex flex-col">
+              <h2 className={`text-2xl font-bold mb-2 ${s.c1 === 'green' ? 'text-green-700' : 'text-red-700'}`}>{s.name}</h2>
+              <p className="text-gray-700 mb-4 flex-1">{s.desc}</p>
+              <div className="flex flex-wrap gap-2">
+                {s.v.map((v, i) => (
+                  <Link
+                    key={v.path}
+                    href={`/${v.path}`}
+                    className={`${i === 0 ? 'bg-gray-800 text-white hover:bg-gray-900' : 'bg-gray-100 text-gray-800 border hover:bg-gray-200'} px-3 py-1.5 rounded text-xs font-bold transition-all`}
+                  >
+                    {i === 0 ? 'Original: ' : 'Variant: '}{v.name}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
