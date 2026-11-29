@@ -26,6 +26,18 @@ export default function ClaudeHome() {
         { path: 'claude/bubblecursor-glow', name: 'Proximity Glow' },
       ],
     },
+    {
+      id: 'videodiff',
+      name: 'VideoDiff',
+      desc: 'Human-AI Video Co-Creation with Alternatives.',
+      c1: 'blue',
+      v: [
+        { path: 'claude/videodiff', name: 'Staged Pipeline' },
+        { path: 'claude/videodiff-storyboard', name: 'Storyboard Grid' },
+        { path: 'claude/videodiff-heatmap', name: 'Diff Heatmap' },
+        { path: 'claude/videodiff-chat', name: 'Conversational Refinement' },
+      ],
+    },
   ];
 
   return (
@@ -46,10 +58,10 @@ export default function ClaudeHome() {
             View Evaluation Rubric & Rankings →
           </Link>
         </header>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {systems.map(s => (
             <div key={s.id} className="bg-white rounded-xl shadow border p-6 flex flex-col">
-              <h2 className={`text-2xl font-bold mb-2 ${s.c1 === 'green' ? 'text-green-700' : 'text-red-700'}`}>{s.name}</h2>
+              <h2 className={`text-2xl font-bold mb-2 ${s.c1 === 'green' ? 'text-green-700' : s.c1 === 'blue' ? 'text-indigo-700' : 'text-red-700'}`}>{s.name}</h2>
               <p className="text-gray-700 mb-4 flex-1">{s.desc}</p>
               <div className="flex flex-wrap gap-2">
                 {s.v.map((v, i) => (

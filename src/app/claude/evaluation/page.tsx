@@ -66,6 +66,38 @@ export default function ClaudeEvaluation() {
       best: 'Gravity Wells',
       bestDesc: 'Gravity Wells achieves the core insight of the original BubbleCursor—enlarging targets\' effective activation areas—but through the inverse mechanism: moving targets rather than moving the cursor boundary. This yields a visually clean, cognitively invisible interaction that feels "magical" to users. The original Dynamic Bubble remains the mathematically purest approach and is best when precision is paramount. The Directional Cone is a niche tool for trajectory-biased selection. Proximity Glow is the most informative but least actionable variant.',
     },
+    {
+      name: 'VideoDiff',
+      color: 'blue',
+      paper: 'Huh et al., CHI 2025',
+      problem: 'Video editing is time-consuming and subjective. AI can generate edit suggestions, but comparing multiple alternatives is cognitively expensive—how do you help creators explore the space of possible edits efficiently?',
+      table: [
+        { name: 'Original (Staged Pipeline)', eff: 3, pre: 4, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
+        { name: 'Storyboard Grid', eff: 4, pre: 3, cog: 4, vis: 5, exp: 3, tot: 19 },
+        { name: 'Diff Heatmap', eff: 5, pre: 2, cog: 5, vis: 3, exp: 2, tot: 17 },
+        { name: 'Conversational Refinement', eff: 3, pre: 5, cog: 4, vis: 4, exp: 5, tot: 21, bold: true },
+      ],
+      explanations: [
+        {
+          name: 'Original (Staged Pipeline)',
+          text: 'Faithfully implements the paper\'s core design: source-anchored sections, dual timeline + transcript views, sort/pin controls. The staged pipeline (rough cut → B-roll → text) keeps each decision type isolated, reducing cognitive load per stage. But the full workflow is multi-step and the linear layout makes cross-alternative comparison require scrolling (Low EFF).',
+        },
+        {
+          name: 'Storyboard Grid',
+          text: 'Replaces the linear timeline with a spatial card grid. Each section becomes a visual card with icons for edit actions, leveraging spatial memory for quick pattern recognition (High VIS, High COG). But loses temporal ordering emphasis and requires tab-switching to compare alternatives (Low EXP, Low PRE).',
+        },
+        {
+          name: 'Diff Heatmap',
+          text: 'The fastest comparison tool: a sections × alternatives matrix with color-coded cells lets users spot agreement vs. divergence instantly (Max EFF, Max COG). The consensus column immediately highlights interesting editorial decisions. But shows minimal per-cell detail and doesn\'t support refinement (Low PRE, Low EXP).',
+        },
+        {
+          name: 'Conversational Refinement',
+          text: 'Replaces browse-and-select with iterative dialogue. Users describe their vision in natural language and refine through conversation, with version history and revert. The most precise and expressive: users can say exactly what they want (Max PRE, Max EXP). But loses the ability to compare multiple alternatives simultaneously, and each iteration requires an API call (Low EFF).',
+        },
+      ],
+      best: 'Conversational Refinement',
+      bestDesc: 'Conversational Refinement scores highest by turning the editing process into a natural dialogue that matches how creators actually think ("make it shorter," "add visuals to the middle"). While it sacrifices the original\'s multi-alternative comparison, it offers the most precise control and the richest expressiveness. The Original Staged Pipeline ties on total score and remains best for systematic exploration of a decision space. The Storyboard Grid is the best balance of quick visual scanning. The Diff Heatmap is the specialist tool for rapid cross-alternative comparison.',
+    },
   ];
 
   return (
@@ -91,7 +123,7 @@ export default function ClaudeEvaluation() {
         <div className="space-y-12">
           {evals.map(sys => (
             <div key={sys.name} className="bg-white rounded-xl shadow-md border overflow-hidden">
-              <div className={`p-6 text-white ${sys.color === 'green' ? 'bg-green-600' : 'bg-red-600'}`}>
+              <div className={`p-6 text-white ${sys.color === 'green' ? 'bg-green-600' : sys.color === 'blue' ? 'bg-indigo-600' : 'bg-red-600'}`}>
                 <h2 className="text-3xl font-bold">{sys.name}</h2>
                 <p className="opacity-90 mt-1 text-sm">Paper: {sys.paper}</p>
                 <p className="opacity-90 mt-2"><strong>The Problem:</strong> {sys.problem}</p>
@@ -114,7 +146,7 @@ export default function ClaudeEvaluation() {
                     </thead>
                     <tbody className="divide-y">
                       {sys.table.map(row => (
-                        <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${sys.color === 'green' ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-900'}` : ''}`}>
+                        <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${sys.color === 'green' ? 'bg-green-50 text-green-900' : sys.color === 'blue' ? 'bg-indigo-50 text-indigo-900' : 'bg-red-50 text-red-900'}` : ''}`}>
                           <td className="p-3">{row.name}</td>
                           <td className="p-3 text-center">{row.eff}</td>
                           <td className="p-3 text-center">{row.pre}</td>
@@ -137,8 +169,8 @@ export default function ClaudeEvaluation() {
                   ))}
                 </ul>
 
-                <div className={`p-6 rounded-lg ${sys.color === 'green' ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
-                  <h3 className={`text-lg font-bold mb-2 uppercase tracking-wide ${sys.color === 'green' ? 'text-green-800' : 'text-red-800'}`}>
+                <div className={`p-6 rounded-lg ${sys.color === 'green' ? 'bg-green-50 border border-green-200' : sys.color === 'blue' ? 'bg-indigo-50 border border-indigo-200' : 'bg-red-50 border border-red-200'}`}>
+                  <h3 className={`text-lg font-bold mb-2 uppercase tracking-wide ${sys.color === 'green' ? 'text-green-800' : sys.color === 'blue' ? 'text-indigo-800' : 'text-red-800'}`}>
                     Holistic Best Decision
                   </h3>
                   <p className="text-2xl font-bold text-gray-900 mb-2">{sys.best}</p>
