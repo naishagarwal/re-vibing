@@ -108,6 +108,12 @@ export default function ClaudeEvaluation() {
           <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Claude Evaluation: Rubric & Rankings</h1>
           <p className="text-xl text-gray-600 mb-8">Detailed analysis of each re-vibed system and its design decision variants.</p>
 
+          <div className="mb-6">
+            <Link href="/claude/evaluation/synthetic-tlx" className="inline-block bg-violet-600 text-white font-bold px-6 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md text-sm">
+              View Synthetic TLX Workload Analysis (TaleBrush) →
+            </Link>
+          </div>
+
           <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
             <h2 className="text-xl font-bold mb-4">Evaluation Rubric (Scored 1-5, higher is better)</h2>
             <ul className="list-disc pl-5 space-y-2 text-gray-700">
