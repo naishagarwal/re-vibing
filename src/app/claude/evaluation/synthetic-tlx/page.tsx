@@ -225,7 +225,7 @@ export default function SyntheticTLX() {
         <section className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
           <h2 className="text-lg font-bold text-gray-900 mb-4">Overall Workload</h2>
           <div className="space-y-3">
-            {sorted.map((v, i) => {
+            {sorted.map((v) => {
               const pct = Math.min(100, (v.overall / 300) * 100);
               return (
                 <div key={v.id} className="grid grid-cols-[140px_1fr_50px] items-center gap-3 text-sm">
