@@ -23,16 +23,26 @@ export async function POST(req: Request) {
       prompt = buildDefaultPrompt(protagonist, starting_text, fortunes);
     }
 
-    const response = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 1024,
-      messages: [{ role: 'user', content: prompt }],
-    });
-
-    const text = response.content[0].type === 'text' ? response.content[0].text : '';
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) throw new Error('Failed to parse response');
-    return NextResponse.json(JSON.parse(jsonMatch[0]));
+    let lastError: Error | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        if (attempt > 0) await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt)));
+        const response = await client.messages.create({
+          model: 'claude-sonnet-5-5',
+          max_tokens: 1024,
+          messages: [{ role: 'user', content: prompt }],
+        });
+        const text = response.content[0].type === 'text' ? response.content[0].text : '';
+        const jsonMatch = text.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) throw new Error('Failed to parse response');
+        return NextResponse.json(JSON.parse(jsonMatch[0]));
+      } catch (e: unknown) {
+        lastError = e as Error;
+        const status = (e as any)?.status;
+        if (status !== 429 && status !== 500 && status !== 529) throw e;
+      }
+    }
+    return NextResponse.json({ error: lastError?.message ?? 'API failed after retries' }, { status: 500 });
   } catch (error: unknown) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }
