@@ -189,9 +189,10 @@ Respond with ONLY a JSON array:
     }
 
     if (action === 'generate') {
-      const { system, variant, improvement, mechanism, targetDimensions, predictedScores, iteration } = body;
+      const { system, variant, improvement, mechanism, targetDimensions, predictedScores, iteration, backLink } = body;
 
       const slug = slugify(system, variant, iteration || 2);
+      const evalLink = backLink || '/evaluation';
 
       const prompt = `You are generating an improved version of an HCI interaction technique as a standalone web page.
 
@@ -208,7 +209,7 @@ RULES:
 - Output ONLY the complete HTML document — no explanations, no markdown fences
 - Use React 18 from CDN (unpkg.com/react@18, unpkg.com/react-dom@18, unpkg.com/@babel/standalone)
 - Use Tailwind CSS from CDN (cdn.tailwindcss.com)
-- Include a "← Back to Evaluation" link at the top that goes to "/evaluation"
+- Include a "← Back to Evaluation" link at the top that goes to "${evalLink}"
 - Title: "${variant} (v${iteration || 2}) — ${system}"
 - Include a subtitle/description of the improvement
 - The page must be fully self-contained in one HTML file
