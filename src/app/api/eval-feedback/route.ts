@@ -1,8 +1,92 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, prefer-const */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
+import { join } from 'path';
 
 let feedbackStore: any[] = [];
+
+const SOURCE_MAP: Record<string, Record<string, string>> = {
+  'Misty': {
+    'Original (Semantic Diff)': 'misty',
+    'Multiple Variations (A/B)': 'misty-variants',
+    'Voice Driven': 'misty-voice',
+    'Intensity Slider': 'misty-slider',
+    'Lasso Region': 'misty-lasso',
+  },
+  'Selenite': {
+    'Original (Text Matrix)': 'selenite',
+    'Quantitative Scoring': 'selenite-scoring',
+    'Interactive Decision Tree': 'selenite-kanban',
+    'Conversational QA': 'selenite-swipe',
+    'Radar Chart': 'selenite-radar',
+  },
+  'VideoDiff': {
+    'Original (Parallel Transcripts)': 'videodiff',
+    'Inline Merge UI': 'videodiff-merge',
+    'Timeline NLE': 'videodiff-timeline',
+    'Rule-based Constraints': 'videodiff-rules',
+    'Storyboard Comics': 'videodiff-storyboard',
+  },
+  'TaleBrush': {
+    'Original (Fortune Sketch)': 'talebrush',
+    'Discrete Emotion Sliders': 'talebrush-sliders',
+    'Emoji Timeline': 'talebrush-emoji',
+    'Branching Narrative': 'talebrush-branching',
+    'Story Cards': 'talebrush-emoji',
+  },
+  'BubbleCursor': {
+    'Original (Voronoi Resizing)': 'bubblecursor',
+    'Gravity Wells (Magnetic)': 'bubblecursor-magnetic',
+  },
+  'Octopocus': {
+    'Original (Cursor Paths)': 'octopocus',
+    'Static Sidebar': 'octopocus-cheatsheet',
+    'Audio Sonification': 'octopocus-audio',
+    'Haptic Friction': 'octopocus-haptic',
+    'Ghost Tracing': 'octopocus-ghost',
+  },
+  'Shift': {
+    'Original (Callout Window)': 'shift',
+    'Offset Virtual Cursor': 'shift-offset',
+    'Fisheye Distortion': 'shift-fisheye',
+    'Transparent Finger': 'shift-transparent',
+    'Page Peel': 'shift-peel',
+  },
+  'CrossY': {
+    'Original (Line Crossing)': 'crossy',
+    'Dwell Selection': 'crossy-dwell',
+    'Pinch-to-Select': 'crossy-pinch',
+    'Radial Dial': 'crossy-dial',
+    'Scratch-off': 'crossy-scratch',
+  },
+  'Wedge': {
+    'Original (Isosceles Triangles)': 'wedge',
+    'Halo (Baudisch)': 'wedge-halo',
+    'Mini-map Radar': 'wedge-radar',
+    'Edge Glow': 'wedge-glow',
+    '3D Arrows': 'wedge-arrows',
+  },
+};
+
+function resolveSourceDir(system: string, variant: string): string | null {
+  const sysMap = SOURCE_MAP[system];
+  if (sysMap && sysMap[variant]) {
+    return join(process.cwd(), 'src', 'app', sysMap[variant]);
+  }
+  for (const [, variants] of Object.entries(SOURCE_MAP)) {
+    if (variants[variant]) {
+      return join(process.cwd(), 'src', 'app', variants[variant]);
+    }
+  }
+  return null;
+}
+
+function slugify(system: string, name: string, iteration: number): string {
+  const base = system.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const suffix = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '');
+  return `${base}-${suffix}-v${iteration}`;
+}
 
 export async function GET() {
   return NextResponse.json({ feedback: feedbackStore });
@@ -179,6 +263,79 @@ Respond with ONLY a JSON array:
 
       const optimized = JSON.parse(match[0]);
       return NextResponse.json({ optimized });
+    }
+
+    if (action === 'generate') {
+      const { system, variant, improvement, mechanism, targetDimensions, predictedScores, iteration } = body;
+
+      const sourceDir = resolveSourceDir(system, variant);
+      if (!sourceDir || !existsSync(sourceDir)) {
+        return NextResponse.json({ error: `Source not found for ${system}/${variant}` }, { status: 400 });
+      }
+
+      const pagePath = join(sourceDir, 'page.tsx');
+      if (!existsSync(pagePath)) {
+        return NextResponse.json({ error: `No page.tsx in ${sourceDir}` }, { status: 400 });
+      }
+
+      const sourceCode = readFileSync(pagePath, 'utf-8');
+      const slug = slugify(system, variant, iteration || 2);
+
+      const prompt = `You are generating an improved version of a React interface component.
+
+SYSTEM: "${system}"
+BASE VARIANT: "${variant}"
+IMPROVEMENT: ${improvement}
+MECHANISM: ${mechanism}
+TARGET DIMENSIONS: ${(targetDimensions || []).join(', ')}
+PREDICTED SCORES: ${JSON.stringify(predictedScores)}
+
+ORIGINAL SOURCE CODE:
+\`\`\`tsx
+${sourceCode}
+\`\`\`
+
+Generate a COMPLETE, working React page component that implements the described improvement.
+
+RULES:
+- Output ONLY the complete TypeScript/React code for page.tsx — no explanations, no markdown fences
+- Must be a valid Next.js page: "use client" directive, default export
+- Use the same imports pattern as the original (React, Link from next/link, etc.)
+- Include a "← Back to Showcase" link to "/" at the top
+- Include a title that clearly identifies this as an improved version: "${variant} (v${iteration || 2})"
+- Include a subtitle describing the improvement
+- The component must be self-contained — no external dependencies beyond what the original uses
+- Implement the actual interaction mechanism described, not just a mockup
+- Keep the same visual style/theme as the original
+- The function name should be PascalCase based on the slug: ${slug.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`;
+
+      const client = new Anthropic();
+      const response = await client.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 16384,
+        messages: [{ role: 'user', content: prompt }],
+      });
+
+      let generatedCode = response.content
+        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map(b => b.text)
+        .join('');
+
+      // Strip markdown fences if present
+      generatedCode = generatedCode.replace(/^```(?:tsx?|javascript|jsx)?\n?/m, '').replace(/\n?```\s*$/m, '').trim();
+
+      // Write the new page
+      const newDir = join(process.cwd(), 'src', 'app', slug);
+      mkdirSync(newDir, { recursive: true });
+      writeFileSync(join(newDir, 'page.tsx'), generatedCode);
+
+      return NextResponse.json({
+        generated: true,
+        slug,
+        route: `/${slug}`,
+        sourceVariant: variant,
+        improvement,
+      });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

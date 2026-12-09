@@ -238,6 +238,8 @@ export default function Evaluation() {
   const [reEvalResults, setReEvalResults] = useState<Record<string, any[]>>({});
   const [optimizeLoading, setOptimizeLoading] = useState<string | null>(null);
   const [optimizeResults, setOptimizeResults] = useState<Record<string, any[]>>({});
+  const [generatedRoutes, setGeneratedRoutes] = useState<Record<string, string>>({});
+  const [generating, setGenerating] = useState<string | null>(null);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -382,35 +384,75 @@ export default function Evaluation() {
     }
   };
 
-  const applyOptimization = (sysName: string, opt: any) => {
-    setEvals(prev => prev.map(sys => {
-      if (sys.name !== sysName) return sys;
-      const existing = sys.table.find(r => r.name === opt.name);
-      if (!existing) return sys;
+  const generateAndApply = async (sysName: string, opt: any) => {
+    const sys = evals.find(e => e.name === sysName);
+    if (!sys) return;
+    const existing = sys.table.find(r => r.name === opt.name);
+    if (!existing) return;
 
-      const newName = `${opt.name} (v${getVariantVersion(sys.table, opt.name)})`;
-      const eff = opt.predictedScores?.efficiency ?? existing.eff;
-      const pre = opt.predictedScores?.precision ?? existing.pre;
-      const cog = opt.predictedScores?.cognitive_load ?? existing.cog;
-      const vis = opt.predictedScores?.visual_unobtrusiveness ?? existing.vis;
-      const newVariant: Variant = {
-        name: newName, eff, pre, cog, vis,
-        tot: eff + pre + cog + vis, bold: true,
-      };
-      const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
-      return {
-        ...sys,
-        table: [...sys.table, newVariant],
-        explanations: [...sys.explanations, newExplanation],
-      };
-    }));
-    showToast(`Applied: ${opt.name} → new optimized variant added`);
+    const version = getVariantVersion(sys.table, opt.name);
+    const newName = `${opt.name} (v${version})`;
+
+    setGenerating(newName);
+    showToast(`Generating interface for ${newName}...`);
+
+    try {
+      const res = await fetch('/api/eval-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate',
+          system: sysName,
+          variant: opt.name,
+          improvement: opt.improvement,
+          mechanism: opt.mechanism,
+          targetDimensions: opt.targetDimensions,
+          predictedScores: opt.predictedScores,
+          iteration: version,
+        }),
+      });
+      const data = await res.json();
+
+      if (data.generated) {
+        setGeneratedRoutes(prev => ({ ...prev, [newName]: data.route }));
+
+        // Add to variant table
+        const eff = opt.predictedScores?.efficiency ?? existing.eff;
+        const pre = opt.predictedScores?.precision ?? existing.pre;
+        const cog = opt.predictedScores?.cognitive_load ?? existing.cog;
+        const vis = opt.predictedScores?.visual_unobtrusiveness ?? existing.vis;
+        const newVariant: Variant = {
+          name: newName, eff, pre, cog, vis,
+          tot: eff + pre + cog + vis, bold: true,
+        };
+        const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
+
+        setEvals(prev => prev.map(s => {
+          if (s.name !== sysName) return s;
+          return {
+            ...s,
+            table: [...s.table, newVariant],
+            explanations: [...s.explanations, newExplanation],
+          };
+        }));
+
+        showToast(`Generated & added: ${newName} → ${data.route}`);
+      } else {
+        showToast(`Generation failed: ${data.error || 'Unknown error'}`);
+      }
+    } catch (e: any) {
+      showToast(`Error generating: ${e.message}`);
+    } finally {
+      setGenerating(null);
+    }
   };
 
-  const applyAllOptimizations = (sysName: string) => {
+  const generateAllOptimizations = async (sysName: string) => {
     const opts = optimizeResults[sysName];
     if (!opts) return;
-    opts.forEach((opt: any) => applyOptimization(sysName, opt));
+    for (const opt of opts) {
+      await generateAndApply(sysName, opt);
+    }
     setOptimizeResults(prev => { const n = { ...prev }; delete n[sysName]; return n; });
   };
 
@@ -437,7 +479,7 @@ export default function Evaluation() {
           <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Rubric & Evaluation</h1>
           <p className="text-xl text-gray-600 mb-4">Detailed analysis and ranking of every original prototype and its variants.</p>
           <p className="text-sm text-gray-500 mb-8">
-            <strong>Evaluation loop:</strong> Review scores → Give feedback (click cells) → Re-evaluate → Optimize → Apply improvements → Repeat
+            <strong>Evaluation loop:</strong> Review scores → Give feedback (click cells) → Re-evaluate → Optimize → Generate new interfaces → Test & evaluate → Repeat
           </p>
 
           <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
@@ -564,7 +606,18 @@ export default function Evaluation() {
                       <tbody className="divide-y">
                         {sys.table.map(row => (
                           <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${c.row}` : ''}`}>
-                            <td className="p-3">{row.name}</td>
+                            <td className="p-3">
+                              {row.name}
+                              {generatedRoutes[row.name] && (
+                                <Link href={generatedRoutes[row.name]} target="_blank"
+                                  className="ml-2 text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full hover:bg-indigo-200 transition-colors font-medium">
+                                  View →
+                                </Link>
+                              )}
+                              {generating === row.name && (
+                                <span className="ml-2 text-xs text-gray-400 animate-pulse">generating...</span>
+                              )}
+                            </td>
                             {DIM_KEYS.map((dim) => {
                               const score = row[dim];
                               const hasFb = hasFeedback(sys.name, row.name, DIM_FULL[dim]);
@@ -642,15 +695,17 @@ export default function Evaluation() {
                       <div className="flex items-center justify-between mb-4">
                         <h4 className="font-bold text-emerald-800 text-lg">Optimization Proposals</h4>
                         <div className="flex items-center gap-2">
-                          <button onClick={() => applyAllOptimizations(sys.name)}
-                            className="bg-emerald-600 text-white text-sm font-bold px-4 py-1.5 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm">
-                            Apply All as New Variants
+                          <button onClick={() => generateAllOptimizations(sys.name)}
+                            disabled={!!generating}
+                            className="bg-emerald-600 text-white text-sm font-bold px-4 py-1.5 rounded-lg hover:bg-emerald-700 disabled:opacity-60 transition-colors shadow-sm flex items-center gap-2">
+                            {generating && <span className="inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                            Generate All Interfaces
                           </button>
                           <button onClick={() => setOptimizeResults(prev => { const n = { ...prev }; delete n[sys.name]; return n; })}
                             className="text-sm text-emerald-600 hover:text-emerald-800 px-2 py-1.5">Dismiss</button>
                         </div>
                       </div>
-                      <p className="text-xs text-emerald-700 mb-4">Each improvement is added as a new variant row in the table. You can then re-evaluate, give feedback, and optimize again.</p>
+                      <p className="text-xs text-emerald-700 mb-4">Each improvement generates a real interface you can test. The new variant is added to the table — give feedback, re-evaluate, and optimize again to keep improving.</p>
                       <div className="space-y-5">
                         {optimizeResults[sys.name].map((opt: any) => {
                           const old = sys.table.find(r => r.name === opt.name);
@@ -663,9 +718,10 @@ export default function Evaluation() {
                                   <span className={`text-sm font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-green-100 text-green-700' : delta === 0 ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700'}`}>
                                     {old?.tot ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
                                   </span>
-                                  <button onClick={() => { applyOptimization(sys.name, opt); setOptimizeResults(prev => { const n = { ...prev, [sys.name]: prev[sys.name].filter((o: any) => o.name !== opt.name) }; if (n[sys.name].length === 0) delete n[sys.name]; return n; }); }}
-                                    className="bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded hover:bg-emerald-700 transition-colors">
-                                    Apply
+                                  <button onClick={() => { generateAndApply(sys.name, opt); setOptimizeResults(prev => { const n = { ...prev, [sys.name]: prev[sys.name].filter((o: any) => o.name !== opt.name) }; if (n[sys.name].length === 0) delete n[sys.name]; return n; }); }}
+                                    disabled={!!generating}
+                                    className="bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded hover:bg-emerald-700 disabled:opacity-60 transition-colors flex items-center gap-1">
+                                    {generating ? <><span className="inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> Generating...</> : 'Generate & Apply'}
                                   </button>
                                 </div>
                               </div>
