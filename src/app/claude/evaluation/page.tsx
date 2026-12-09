@@ -1,104 +1,222 @@
+'use client';
+
 import Link from 'next/link';
+import { useState, useEffect, useCallback } from 'react';
+
+const DIM_KEYS = ['eff', 'pre', 'cog', 'vis', 'exp'] as const;
+const DIM_LABELS = ['EFF', 'PRE', 'COG', 'VIS', 'EXP'];
+const DIM_FULL: Record<string, string> = {
+  eff: 'efficiency', pre: 'precision', cog: 'cognitive_load',
+  vis: 'visual_unobtrusiveness', exp: 'expressiveness',
+};
+const DIM_DESC: Record<string, string> = {
+  efficiency: 'Speed of interaction and reduction of physical motor steps to accomplish the task.',
+  precision: 'Granularity of control and ability to specify exact outcomes without accidental errors.',
+  cognitive_load: 'Ease of understanding; how little mental effort is required to use the system effectively.',
+  visual_unobtrusiveness: 'Minimization of screen clutter, visual distraction, and content occlusion.',
+  expressiveness: 'Richness and range of intentions the user can communicate through the interface.',
+};
+
+type Variant = {
+  name: string; eff: number; pre: number; cog: number; vis: number; exp: number; tot: number; bold?: boolean;
+};
+
+type SystemEval = {
+  name: string; color: string; paper: string; problem: string;
+  table: Variant[];
+  explanations: { name: string; text: string }[];
+  best: string; bestDesc: string;
+};
+
+type FeedbackEntry = {
+  system: string; variant: string; dimension: string;
+  agentScore: number; humanScore: number; reason: string;
+  timestamp: string;
+};
+
+const INITIAL_EVALS: SystemEval[] = [
+  {
+    name: 'TaleBrush', color: 'green', paper: 'Chung et al., CHI 2022',
+    problem: 'Guiding AI story generation is hard: existing tools use simple turn-taking or text prompts that lack expressive, fine-grained control over narrative arcs.',
+    table: [
+      { name: 'Original (Fortune Sketching)', eff: 4, pre: 3, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
+      { name: 'Emotion Palette', eff: 3, pre: 5, cog: 2, vis: 3, exp: 3, tot: 16 },
+      { name: 'Story Beat Cards', eff: 5, pre: 2, cog: 5, vis: 4, exp: 4, tot: 20, bold: true },
+      { name: 'Conversational Arc', eff: 5, pre: 2, cog: 5, vis: 5, exp: 3, tot: 20, bold: true },
+    ],
+    explanations: [
+      { name: 'Original (Fortune Sketching)', text: 'The line sketching interaction directly maps spatial intuition to narrative structure. Drawing speed encodes variance tolerance. The visual canvas doubles as both input and output, minimizing context switching. However, it requires a degree of drawing skill and comfort with abstract 2D representations.' },
+      { name: 'Emotion Palette', text: 'Provides the most precise, multi-dimensional emotional control (Joy, Tension, Sadness, Mystery independently per beat). But setting 20 slider values for a 5-sentence story is tedious (Low EFF) and the cognitive overhead of reasoning about 4 dimensions simultaneously is high (Low COG).' },
+      { name: 'Story Beat Cards', text: 'Blazingly fast: click 4-6 cards and generate. Narrative archetypes (Crisis, Triumph, Betrayal) are universally understood, requiring zero abstract thinking. But the fixed card vocabulary limits precision—you can say "Crisis" but not "mild setback" (Low PRE).' },
+      { name: 'Conversational Arc', text: 'The most natural input: "start happy, face a crisis, then triumph." Zero learning curve, works in any language. But the AI must interpret ambiguous language, so you lose direct spatial control over the fortune curve (Low PRE). Visual feedback only appears after generation.' },
+    ],
+    best: 'Story Beat Cards & Conversational Arc (tied)',
+    bestDesc: 'For rapid story prototyping, Story Beat Cards wins on pure speed and learnability—narrative archetypes map perfectly to how writers think about plot structure. Conversational Arc ties by being the most accessible and natural input method. The Original Fortune Sketching remains best for writers who want fine-grained spatial control over the arc shape, making it ideal for iterative refinement. The Emotion Palette is the specialist tool—powerful for complex multi-emotional stories but too slow for quick exploration.',
+  },
+  {
+    name: 'BubbleCursor', color: 'red', paper: 'Grossman & Balakrishnan, CHI 2005',
+    problem: "Fitts's Law dictates that small, distant targets are slow to select. How can we improve target acquisition without changing the targets themselves?",
+    table: [
+      { name: 'Original (Dynamic Bubble)', eff: 5, pre: 5, cog: 3, vis: 2, exp: 4, tot: 19, bold: true },
+      { name: 'Gravity Wells', eff: 5, pre: 4, cog: 5, vis: 5, exp: 5, tot: 24, bold: true },
+      { name: 'Directional Cone', eff: 4, pre: 4, cog: 3, vis: 3, exp: 3, tot: 17 },
+      { name: 'Proximity Glow', eff: 3, pre: 3, cog: 4, vis: 2, exp: 4, tot: 16 },
+    ],
+    explanations: [
+      { name: 'Original (Dynamic Bubble)', text: 'The paper\'s approach: a circular cursor dynamically resizes based on Voronoi-like space partitioning to always capture exactly one target. Mathematically optimal (always maximizes effective width W). But the constantly morphing cursor is visually distracting (Low VIS) and can be initially confusing (Med COG). Performance is accurately modeled by Fitts\' Law using effective width.' },
+      { name: 'Gravity Wells', text: 'Instead of the cursor expanding, nearby targets are magnetically pulled toward the cursor. Achieves the same Fitts\' Law benefit (reducing effective distance A) while keeping the cursor completely standard—visually invisible and cognitively effortless (Max VIS, Max COG). The tradeoff: targets shifting position can be disorienting in very dense layouts.' },
+      { name: 'Directional Cone', text: 'A 60° cone extends in the direction of cursor movement, biasing selection toward targets along the movement path. Leverages trajectory prediction to reduce perpendicular false selections. But it requires motion to activate (useless when stationary) and the visible cone adds moderate visual clutter.' },
+      { name: 'Proximity Glow', text: 'Targets grow and glow based on proximity—a distributed visual heat map rather than a cursor modification. Provides natural affordance feedback but in dense areas, multiple targets expand simultaneously, creating visual clutter. The lack of cursor modification means the technique is entirely passive—no motor benefit.' },
+    ],
+    best: 'Gravity Wells',
+    bestDesc: 'Gravity Wells achieves the core insight of the original BubbleCursor—enlarging targets\' effective activation areas—but through the inverse mechanism: moving targets rather than moving the cursor boundary. This yields a visually clean, cognitively invisible interaction that feels "magical" to users. The original Dynamic Bubble remains the mathematically purest approach and is best when precision is paramount. The Directional Cone is a niche tool for trajectory-biased selection. Proximity Glow is the most informative but least actionable variant.',
+  },
+  {
+    name: 'VideoDiff', color: 'blue', paper: 'Huh et al., CHI 2025',
+    problem: 'Video editing is time-consuming and subjective. AI can generate edit suggestions, but comparing multiple alternatives is cognitively expensive—how do you help creators explore the space of possible edits efficiently?',
+    table: [
+      { name: 'Original (Staged Pipeline)', eff: 3, pre: 4, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
+      { name: 'Storyboard Grid', eff: 4, pre: 3, cog: 4, vis: 5, exp: 3, tot: 19 },
+      { name: 'Diff Heatmap', eff: 5, pre: 2, cog: 5, vis: 3, exp: 2, tot: 17 },
+      { name: 'Conversational Refinement', eff: 3, pre: 5, cog: 4, vis: 4, exp: 5, tot: 21, bold: true },
+    ],
+    explanations: [
+      { name: 'Original (Staged Pipeline)', text: 'Faithfully implements the paper\'s core design: source-anchored sections, dual timeline + transcript views, sort/pin controls. The staged pipeline (rough cut → B-roll → text) keeps each decision type isolated, reducing cognitive load per stage. But the full workflow is multi-step and the linear layout makes cross-alternative comparison require scrolling (Low EFF).' },
+      { name: 'Storyboard Grid', text: 'Replaces the linear timeline with a spatial card grid. Each section becomes a visual card with icons for edit actions, leveraging spatial memory for quick pattern recognition (High VIS, High COG). But loses temporal ordering emphasis and requires tab-switching to compare alternatives (Low EXP, Low PRE).' },
+      { name: 'Diff Heatmap', text: 'The fastest comparison tool: a sections × alternatives matrix with color-coded cells lets users spot agreement vs. divergence instantly (Max EFF, Max COG). The consensus column immediately highlights interesting editorial decisions. But shows minimal per-cell detail and doesn\'t support refinement (Low PRE, Low EXP).' },
+      { name: 'Conversational Refinement', text: 'Replaces browse-and-select with iterative dialogue. Users describe their vision in natural language and refine through conversation, with version history and revert. The most precise and expressive: users can say exactly what they want (Max PRE, Max EXP). But loses the ability to compare multiple alternatives simultaneously, and each iteration requires an API call (Low EFF).' },
+    ],
+    best: 'Conversational Refinement',
+    bestDesc: 'Conversational Refinement scores highest by turning the editing process into a natural dialogue that matches how creators actually think ("make it shorter," "add visuals to the middle"). While it sacrifices the original\'s multi-alternative comparison, it offers the most precise control and the richest expressiveness. The Original Staged Pipeline ties on total score and remains best for systematic exploration of a decision space. The Storyboard Grid is the best balance of quick visual scanning. The Diff Heatmap is the specialist tool for rapid cross-alternative comparison.',
+  },
+];
+
+function colorClasses(color: string) {
+  if (color === 'green') return { bg: 'bg-green-600', light: 'bg-green-50 border-green-200', text: 'text-green-800', row: 'bg-green-50 text-green-900' };
+  if (color === 'blue') return { bg: 'bg-indigo-600', light: 'bg-indigo-50 border-indigo-200', text: 'text-indigo-800', row: 'bg-indigo-50 text-indigo-900' };
+  return { bg: 'bg-red-600', light: 'bg-red-50 border-red-200', text: 'text-red-800', row: 'bg-red-50 text-red-900' };
+}
 
 export default function ClaudeEvaluation() {
-  const evals = [
-    {
-      name: 'TaleBrush',
-      color: 'green',
-      paper: 'Chung et al., CHI 2022',
-      problem: 'Guiding AI story generation is hard: existing tools use simple turn-taking or text prompts that lack expressive, fine-grained control over narrative arcs.',
-      table: [
-        { name: 'Original (Fortune Sketching)', eff: 4, pre: 3, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
-        { name: 'Emotion Palette', eff: 3, pre: 5, cog: 2, vis: 3, exp: 3, tot: 16 },
-        { name: 'Story Beat Cards', eff: 5, pre: 2, cog: 5, vis: 4, exp: 4, tot: 20, bold: true },
-        { name: 'Conversational Arc', eff: 5, pre: 2, cog: 5, vis: 5, exp: 3, tot: 20, bold: true },
-      ],
-      explanations: [
-        {
-          name: 'Original (Fortune Sketching)',
-          text: 'The line sketching interaction directly maps spatial intuition to narrative structure. Drawing speed encodes variance tolerance. The visual canvas doubles as both input and output, minimizing context switching. However, it requires a degree of drawing skill and comfort with abstract 2D representations.',
-        },
-        {
-          name: 'Emotion Palette',
-          text: 'Provides the most precise, multi-dimensional emotional control (Joy, Tension, Sadness, Mystery independently per beat). But setting 20 slider values for a 5-sentence story is tedious (Low EFF) and the cognitive overhead of reasoning about 4 dimensions simultaneously is high (Low COG).',
-        },
-        {
-          name: 'Story Beat Cards',
-          text: 'Blazingly fast: click 4-6 cards and generate. Narrative archetypes (Crisis, Triumph, Betrayal) are universally understood, requiring zero abstract thinking. But the fixed card vocabulary limits precision—you can say "Crisis" but not "mild setback" (Low PRE).',
-        },
-        {
-          name: 'Conversational Arc',
-          text: 'The most natural input: "start happy, face a crisis, then triumph." Zero learning curve, works in any language. But the AI must interpret ambiguous language, so you lose direct spatial control over the fortune curve (Low PRE). Visual feedback only appears after generation.',
-        },
-      ],
-      best: 'Story Beat Cards & Conversational Arc (tied)',
-      bestDesc: 'For rapid story prototyping, Story Beat Cards wins on pure speed and learnability—narrative archetypes map perfectly to how writers think about plot structure. Conversational Arc ties by being the most accessible and natural input method. The Original Fortune Sketching remains best for writers who want fine-grained spatial control over the arc shape, making it ideal for iterative refinement. The Emotion Palette is the specialist tool—powerful for complex multi-emotional stories but too slow for quick exploration.',
-    },
-    {
-      name: 'BubbleCursor',
-      color: 'red',
-      paper: 'Grossman & Balakrishnan, CHI 2005',
-      problem: "Fitts's Law dictates that small, distant targets are slow to select. How can we improve target acquisition without changing the targets themselves?",
-      table: [
-        { name: 'Original (Dynamic Bubble)', eff: 5, pre: 5, cog: 3, vis: 2, exp: 4, tot: 19, bold: true },
-        { name: 'Gravity Wells', eff: 5, pre: 4, cog: 5, vis: 5, exp: 5, tot: 24, bold: true },
-        { name: 'Directional Cone', eff: 4, pre: 4, cog: 3, vis: 3, exp: 3, tot: 17 },
-        { name: 'Proximity Glow', eff: 3, pre: 3, cog: 4, vis: 2, exp: 4, tot: 16 },
-      ],
-      explanations: [
-        {
-          name: 'Original (Dynamic Bubble)',
-          text: 'The paper\'s approach: a circular cursor dynamically resizes based on Voronoi-like space partitioning to always capture exactly one target. Mathematically optimal (always maximizes effective width W). But the constantly morphing cursor is visually distracting (Low VIS) and can be initially confusing (Med COG). Performance is accurately modeled by Fitts\' Law using effective width.',
-        },
-        {
-          name: 'Gravity Wells',
-          text: 'Instead of the cursor expanding, nearby targets are magnetically pulled toward the cursor. Achieves the same Fitts\' Law benefit (reducing effective distance A) while keeping the cursor completely standard—visually invisible and cognitively effortless (Max VIS, Max COG). The tradeoff: targets shifting position can be disorienting in very dense layouts.',
-        },
-        {
-          name: 'Directional Cone',
-          text: 'A 60° cone extends in the direction of cursor movement, biasing selection toward targets along the movement path. Leverages trajectory prediction to reduce perpendicular false selections. But it requires motion to activate (useless when stationary) and the visible cone adds moderate visual clutter.',
-        },
-        {
-          name: 'Proximity Glow',
-          text: 'Targets grow and glow based on proximity—a distributed visual heat map rather than a cursor modification. Provides natural affordance feedback but in dense areas, multiple targets expand simultaneously, creating visual clutter. The lack of cursor modification means the technique is entirely passive—no motor benefit.',
-        },
-      ],
-      best: 'Gravity Wells',
-      bestDesc: 'Gravity Wells achieves the core insight of the original BubbleCursor—enlarging targets\' effective activation areas—but through the inverse mechanism: moving targets rather than moving the cursor boundary. This yields a visually clean, cognitively invisible interaction that feels "magical" to users. The original Dynamic Bubble remains the mathematically purest approach and is best when precision is paramount. The Directional Cone is a niche tool for trajectory-biased selection. Proximity Glow is the most informative but least actionable variant.',
-    },
-    {
-      name: 'VideoDiff',
-      color: 'blue',
-      paper: 'Huh et al., CHI 2025',
-      problem: 'Video editing is time-consuming and subjective. AI can generate edit suggestions, but comparing multiple alternatives is cognitively expensive—how do you help creators explore the space of possible edits efficiently?',
-      table: [
-        { name: 'Original (Staged Pipeline)', eff: 3, pre: 4, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
-        { name: 'Storyboard Grid', eff: 4, pre: 3, cog: 4, vis: 5, exp: 3, tot: 19 },
-        { name: 'Diff Heatmap', eff: 5, pre: 2, cog: 5, vis: 3, exp: 2, tot: 17 },
-        { name: 'Conversational Refinement', eff: 3, pre: 5, cog: 4, vis: 4, exp: 5, tot: 21, bold: true },
-      ],
-      explanations: [
-        {
-          name: 'Original (Staged Pipeline)',
-          text: 'Faithfully implements the paper\'s core design: source-anchored sections, dual timeline + transcript views, sort/pin controls. The staged pipeline (rough cut → B-roll → text) keeps each decision type isolated, reducing cognitive load per stage. But the full workflow is multi-step and the linear layout makes cross-alternative comparison require scrolling (Low EFF).',
-        },
-        {
-          name: 'Storyboard Grid',
-          text: 'Replaces the linear timeline with a spatial card grid. Each section becomes a visual card with icons for edit actions, leveraging spatial memory for quick pattern recognition (High VIS, High COG). But loses temporal ordering emphasis and requires tab-switching to compare alternatives (Low EXP, Low PRE).',
-        },
-        {
-          name: 'Diff Heatmap',
-          text: 'The fastest comparison tool: a sections × alternatives matrix with color-coded cells lets users spot agreement vs. divergence instantly (Max EFF, Max COG). The consensus column immediately highlights interesting editorial decisions. But shows minimal per-cell detail and doesn\'t support refinement (Low PRE, Low EXP).',
-        },
-        {
-          name: 'Conversational Refinement',
-          text: 'Replaces browse-and-select with iterative dialogue. Users describe their vision in natural language and refine through conversation, with version history and revert. The most precise and expressive: users can say exactly what they want (Max PRE, Max EXP). But loses the ability to compare multiple alternatives simultaneously, and each iteration requires an API call (Low EFF).',
-        },
-      ],
-      best: 'Conversational Refinement',
-      bestDesc: 'Conversational Refinement scores highest by turning the editing process into a natural dialogue that matches how creators actually think ("make it shorter," "add visuals to the middle"). While it sacrifices the original\'s multi-alternative comparison, it offers the most precise control and the richest expressiveness. The Original Staged Pipeline ties on total score and remains best for systematic exploration of a decision space. The Storyboard Grid is the best balance of quick visual scanning. The Diff Heatmap is the specialist tool for rapid cross-alternative comparison.',
-    },
-  ];
+  const [evals, setEvals] = useState<SystemEval[]>(INITIAL_EVALS);
+  const [feedbackLog, setFeedbackLog] = useState<FeedbackEntry[]>([]);
+  const [activeCell, setActiveCell] = useState<{ sys: string; variant: string; dim: string } | null>(null);
+  const [feedbackScore, setFeedbackScore] = useState(3);
+  const [feedbackReason, setFeedbackReason] = useState('');
+  const [reEvalLoading, setReEvalLoading] = useState<string | null>(null);
+  const [reEvalResults, setReEvalResults] = useState<Record<string, any[]>>({});
+  const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    fetch('/api/eval-feedback').then(r => r.json()).then(d => setFeedbackLog(d.feedback || []));
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3000);
+  }, []);
+
+  const hasFeedback = (sys: string, variant: string, dim: string) =>
+    feedbackLog.some(fb => fb.system === sys && fb.variant === variant && fb.dimension === dim);
+
+  const submitFeedback = async () => {
+    if (!activeCell || !feedbackReason.trim()) return;
+    const sysEval = evals.find(e => e.name === activeCell.sys);
+    const v = sysEval?.table.find(r => r.name === activeCell.variant);
+    if (!v) return;
+
+    const dimKey = activeCell.dim as keyof typeof v;
+    const agentScore = v[dimKey] as number;
+
+    const res = await fetch('/api/eval-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'feedback',
+        system: activeCell.sys,
+        variant: activeCell.variant,
+        dimension: DIM_FULL[activeCell.dim],
+        agentScore,
+        humanScore: feedbackScore,
+        reason: feedbackReason,
+      }),
+    });
+
+    if (res.ok) {
+      setFeedbackLog(prev => [...prev, {
+        system: activeCell.sys, variant: activeCell.variant,
+        dimension: DIM_FULL[activeCell.dim], agentScore,
+        humanScore: feedbackScore, reason: feedbackReason,
+        timestamp: new Date().toISOString(),
+      }]);
+      showToast(`Feedback saved: ${activeCell.variant} ${DIM_LABELS[DIM_KEYS.indexOf(activeCell.dim as any)]} ${agentScore}→${feedbackScore}`);
+      setActiveCell(null);
+      setFeedbackReason('');
+    }
+  };
+
+  const triggerReEval = async (sysName: string) => {
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
+    setReEvalLoading(sysName);
+
+    try {
+      const res = await fetch('/api/eval-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 're-evaluate',
+          system: sysName,
+          variants: sysEval.table,
+          explanations: sysEval.explanations,
+          dimensions: Object.values(DIM_FULL),
+          dimDescriptions: DIM_DESC,
+          problem: sysEval.problem,
+        }),
+      });
+      const data = await res.json();
+      if (data.updated) {
+        setReEvalResults(prev => ({ ...prev, [sysName]: data.updated }));
+        showToast(`Re-evaluation complete for ${sysName}`);
+      } else {
+        showToast(`Error: ${data.error || 'Unknown error'}`);
+      }
+    } catch (e: any) {
+      showToast(`Error: ${e.message}`);
+    } finally {
+      setReEvalLoading(null);
+    }
+  };
+
+  const applyReEval = (sysName: string) => {
+    const updated = reEvalResults[sysName];
+    if (!updated) return;
+
+    setEvals(prev => prev.map(sys => {
+      if (sys.name !== sysName) return sys;
+      const newTable = sys.table.map(row => {
+        const match = updated.find((u: any) => u.name === row.name);
+        if (!match) return row;
+        const scores = match.scores;
+        const eff = scores.efficiency ?? row.eff;
+        const pre = scores.precision ?? row.pre;
+        const cog = scores.cognitive_load ?? row.cog;
+        const vis = scores.visual_unobtrusiveness ?? row.vis;
+        const exp = scores.expressiveness ?? row.exp;
+        return { ...row, eff, pre, cog, vis, exp, tot: eff + pre + cog + vis + exp };
+      });
+      const newExplanations = sys.explanations.map(ex => {
+        const match = updated.find((u: any) => u.name === ex.name);
+        return match ? { ...ex, text: match.explanation } : ex;
+      });
+      return { ...sys, table: newTable, explanations: newExplanations };
+    }));
+    setReEvalResults(prev => { const n = { ...prev }; delete n[sysName]; return n; });
+    showToast(`Applied updated scores for ${sysName}`);
+  };
+
+  const systemFeedbackCount = (sysName: string) =>
+    feedbackLog.filter(fb => fb.system === sysName).length;
 
   return (
     <div className="min-h-screen bg-gray-50 p-8 font-sans">
@@ -106,9 +224,10 @@ export default function ClaudeEvaluation() {
         <header className="mb-12">
           <Link href="/claude" className="text-violet-600 hover:underline font-bold mb-4 inline-block">← Back to Claude Prototypes</Link>
           <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Claude Evaluation: Rubric & Rankings</h1>
-          <p className="text-xl text-gray-600 mb-8">Detailed analysis of each re-vibed system and its design decision variants.</p>
+          <p className="text-xl text-gray-600 mb-4">Detailed analysis of each re-vibed system and its design decision variants.</p>
+          <p className="text-sm text-gray-500 mb-8">Click any score cell to give feedback. Your corrections are used by Claude to re-evaluate.</p>
 
-          <div className="mb-6">
+          <div className="flex gap-3 mb-6">
             <Link href="/claude/evaluation/synthetic-tlx" className="inline-block bg-violet-600 text-white font-bold px-6 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md text-sm">
               View Synthetic TLX Workload Analysis (TaleBrush) →
             </Link>
@@ -117,74 +236,208 @@ export default function ClaudeEvaluation() {
           <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
             <h2 className="text-xl font-bold mb-4">Evaluation Rubric (Scored 1-5, higher is better)</h2>
             <ul className="list-disc pl-5 space-y-2 text-gray-700">
-              <li><strong>Efficiency (EFF):</strong> Speed of interaction and reduction of physical motor steps to accomplish the task.</li>
-              <li><strong>Precision (PRE):</strong> Granularity of control and ability to specify exact outcomes without accidental errors.</li>
-              <li><strong>Cognitive Load (COG):</strong> Ease of understanding; how little mental effort is required to use the system effectively.</li>
-              <li><strong>Visual Unobtrusiveness (VIS):</strong> Minimization of screen clutter, visual distraction, and content occlusion.</li>
-              <li><strong>Expressiveness (EXP):</strong> Richness and range of intentions the user can communicate through the interface.</li>
+              <li><strong>Efficiency (EFF):</strong> {DIM_DESC.efficiency}</li>
+              <li><strong>Precision (PRE):</strong> {DIM_DESC.precision}</li>
+              <li><strong>Cognitive Load (COG):</strong> {DIM_DESC.cognitive_load}</li>
+              <li><strong>Visual Unobtrusiveness (VIS):</strong> {DIM_DESC.visual_unobtrusiveness}</li>
+              <li><strong>Expressiveness (EXP):</strong> {DIM_DESC.expressiveness}</li>
             </ul>
           </div>
         </header>
 
-        <div className="space-y-12">
-          {evals.map(sys => (
-            <div key={sys.name} className="bg-white rounded-xl shadow-md border overflow-hidden">
-              <div className={`p-6 text-white ${sys.color === 'green' ? 'bg-green-600' : sys.color === 'blue' ? 'bg-indigo-600' : 'bg-red-600'}`}>
-                <h2 className="text-3xl font-bold">{sys.name}</h2>
-                <p className="opacity-90 mt-1 text-sm">Paper: {sys.paper}</p>
-                <p className="opacity-90 mt-2"><strong>The Problem:</strong> {sys.problem}</p>
+        {/* Feedback panel */}
+        {activeCell && (
+          <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4" onClick={() => setActiveCell(null)}>
+            <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+              <h3 className="text-lg font-bold text-gray-900 mb-1">Score Feedback</h3>
+              <p className="text-sm text-gray-500 mb-4">
+                {activeCell.sys} → {activeCell.variant} → <strong>{DIM_LABELS[DIM_KEYS.indexOf(activeCell.dim as any)]}</strong>
+              </p>
+
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Your score (1-5)</label>
+                <div className="flex gap-2">
+                  {[1, 2, 3, 4, 5].map(n => (
+                    <button key={n} onClick={() => setFeedbackScore(n)}
+                      className={`w-10 h-10 rounded-lg font-bold text-lg transition-all ${feedbackScore === n ? 'bg-violet-600 text-white scale-110 shadow-md' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="p-6">
-                <h3 className="text-xl font-bold text-gray-800 mb-4">Variant Rankings</h3>
-                <div className="overflow-x-auto mb-6 border rounded-lg">
-                  <table className="w-full text-left">
-                    <thead className="bg-gray-100">
-                      <tr>
-                        <th className="p-3">Variation</th>
-                        <th className="p-3 text-center">EFF</th>
-                        <th className="p-3 text-center">PRE</th>
-                        <th className="p-3 text-center">COG</th>
-                        <th className="p-3 text-center">VIS</th>
-                        <th className="p-3 text-center">EXP</th>
-                        <th className="p-3 text-center bg-gray-200">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {sys.table.map(row => (
-                        <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${sys.color === 'green' ? 'bg-green-50 text-green-900' : sys.color === 'blue' ? 'bg-indigo-50 text-indigo-900' : 'bg-red-50 text-red-900'}` : ''}`}>
-                          <td className="p-3">{row.name}</td>
-                          <td className="p-3 text-center">{row.eff}</td>
-                          <td className="p-3 text-center">{row.pre}</td>
-                          <td className="p-3 text-center">{row.cog}</td>
-                          <td className="p-3 text-center">{row.vis}</td>
-                          <td className="p-3 text-center">{row.exp}</td>
-                          <td className="p-3 text-center bg-gray-100">{row.tot}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Why do you disagree?</label>
+                <textarea value={feedbackReason} onChange={e => setFeedbackReason(e.target.value)}
+                  className="w-full border rounded-lg p-3 text-sm h-24 focus:ring-2 focus:ring-violet-500 focus:border-transparent"
+                  placeholder="e.g. The agent underestimates precision because..." />
+              </div>
 
-                <h3 className="text-lg font-bold text-gray-800 mb-3">Design Decision Analysis</h3>
-                <ul className="space-y-3 mb-8">
-                  {sys.explanations.map(exp => (
-                    <li key={exp.name} className="text-gray-700">
-                      <span className="font-bold text-gray-900">{exp.name}:</span> {exp.text}
-                    </li>
-                  ))}
-                </ul>
-
-                <div className={`p-6 rounded-lg ${sys.color === 'green' ? 'bg-green-50 border border-green-200' : sys.color === 'blue' ? 'bg-indigo-50 border border-indigo-200' : 'bg-red-50 border border-red-200'}`}>
-                  <h3 className={`text-lg font-bold mb-2 uppercase tracking-wide ${sys.color === 'green' ? 'text-green-800' : sys.color === 'blue' ? 'text-indigo-800' : 'text-red-800'}`}>
-                    Holistic Best Decision
-                  </h3>
-                  <p className="text-2xl font-bold text-gray-900 mb-2">{sys.best}</p>
-                  <p className="text-gray-700">{sys.bestDesc}</p>
-                </div>
+              <div className="flex gap-2">
+                <button onClick={submitFeedback}
+                  disabled={!feedbackReason.trim()}
+                  className="flex-1 bg-violet-600 text-white font-bold py-2 rounded-lg hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                  Submit Feedback
+                </button>
+                <button onClick={() => setActiveCell(null)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors">
+                  Cancel
+                </button>
               </div>
             </div>
-          ))}
+          </div>
+        )}
+
+        {/* Toast */}
+        {toast && (
+          <div className="fixed bottom-6 right-6 bg-gray-900 text-white px-5 py-3 rounded-xl shadow-lg z-50 text-sm animate-fade-in">
+            {toast}
+          </div>
+        )}
+
+        <div className="space-y-12">
+          {evals.map(sys => {
+            const c = colorClasses(sys.color);
+            const fbCount = systemFeedbackCount(sys.name);
+            const hasReEval = !!reEvalResults[sys.name];
+            const isLoading = reEvalLoading === sys.name;
+
+            return (
+              <div key={sys.name} className="bg-white rounded-xl shadow-md border overflow-hidden">
+                <div className={`p-6 text-white ${c.bg}`}>
+                  <h2 className="text-3xl font-bold">{sys.name}</h2>
+                  <p className="opacity-90 mt-1 text-sm">Paper: {sys.paper}</p>
+                  <p className="opacity-90 mt-2"><strong>The Problem:</strong> {sys.problem}</p>
+                </div>
+
+                <div className="p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h3 className="text-xl font-bold text-gray-800">Variant Rankings</h3>
+                    <div className="flex items-center gap-3">
+                      {fbCount > 0 && (
+                        <span className="text-sm text-violet-600 font-medium">
+                          {fbCount} correction{fbCount !== 1 ? 's' : ''}
+                        </span>
+                      )}
+                      {hasReEval && (
+                        <button onClick={() => applyReEval(sys.name)}
+                          className="bg-green-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-green-700 transition-colors shadow-sm">
+                          Apply Updated Scores
+                        </button>
+                      )}
+                      <button onClick={() => triggerReEval(sys.name)}
+                        disabled={isLoading}
+                        className="bg-violet-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-violet-700 disabled:opacity-60 transition-colors shadow-sm flex items-center gap-2">
+                        {isLoading && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                        {isLoading ? 'Re-evaluating...' : 'Re-evaluate with Claude'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto mb-6 border rounded-lg">
+                    <table className="w-full text-left">
+                      <thead className="bg-gray-100">
+                        <tr>
+                          <th className="p-3">Variation</th>
+                          {DIM_LABELS.map(l => <th key={l} className="p-3 text-center">{l}</th>)}
+                          <th className="p-3 text-center bg-gray-200">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {sys.table.map(row => (
+                          <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${c.row}` : ''}`}>
+                            <td className="p-3">{row.name}</td>
+                            {DIM_KEYS.map((dim) => {
+                              const score = row[dim];
+                              const hasFb = hasFeedback(sys.name, row.name, DIM_FULL[dim]);
+                              const isActive = activeCell?.sys === sys.name && activeCell?.variant === row.name && activeCell?.dim === dim;
+                              return (
+                                <td key={dim} className="p-3 text-center">
+                                  <button
+                                    onClick={() => {
+                                      setActiveCell({ sys: sys.name, variant: row.name, dim });
+                                      setFeedbackScore(score);
+                                      setFeedbackReason('');
+                                    }}
+                                    className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all text-sm font-semibold
+                                      ${isActive ? 'ring-2 ring-violet-500 bg-violet-50' : 'hover:bg-violet-50 hover:ring-1 hover:ring-violet-300'}
+                                      ${hasFb ? 'ring-2 ring-amber-400' : ''}`}
+                                    title={hasFb ? 'Has feedback — click to add more' : 'Click to give feedback on this score'}>
+                                    {score}
+                                    {hasFb && <span className="absolute -top-1 -right-1 w-2 h-2 bg-amber-400 rounded-full" />}
+                                  </button>
+                                </td>
+                              );
+                            })}
+                            <td className="p-3 text-center bg-gray-100">{row.tot}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Re-eval diff */}
+                  {hasReEval && (
+                    <div className="mb-6 border border-violet-200 rounded-lg bg-violet-50 p-4">
+                      <h4 className="font-bold text-violet-800 mb-3">Proposed Changes (Claude re-evaluation)</h4>
+                      <div className="space-y-3">
+                        {reEvalResults[sys.name].map((u: any) => {
+                          const old = sys.table.find(r => r.name === u.name);
+                          if (!old) return null;
+                          const changed = DIM_KEYS.some(k => {
+                            const fullK = DIM_FULL[k];
+                            return u.scores[fullK] !== undefined && u.scores[fullK] !== old[k];
+                          });
+                          return (
+                            <div key={u.name} className={`text-sm ${changed ? '' : 'opacity-60'}`}>
+                              <span className="font-bold">{u.name}:</span>{' '}
+                              {changed ? (
+                                <span>
+                                  {DIM_KEYS.map((k, i) => {
+                                    const fullK = DIM_FULL[k];
+                                    const oldVal = old[k];
+                                    const newVal = u.scores[fullK] ?? oldVal;
+                                    if (newVal === oldVal) return null;
+                                    return (
+                                      <span key={k} className="inline-block mr-3">
+                                        <span className="text-gray-500">{DIM_LABELS[i]}</span>{' '}
+                                        <span className="line-through text-red-500">{oldVal}</span>{' '}
+                                        <span className="text-green-700 font-bold">{newVal}</span>
+                                      </span>
+                                    );
+                                  })}
+                                </span>
+                              ) : <span className="text-gray-500">No change</span>}
+                              {u.changes && u.changes !== 'No change' && (
+                                <span className="text-gray-600 ml-2">— {u.changes}</span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <h3 className="text-lg font-bold text-gray-800 mb-3">Design Decision Analysis</h3>
+                  <ul className="space-y-3 mb-8">
+                    {sys.explanations.map(exp => (
+                      <li key={exp.name} className="text-gray-700">
+                        <span className="font-bold text-gray-900">{exp.name}:</span> {exp.text}
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className={`p-6 rounded-lg border ${c.light}`}>
+                    <h3 className={`text-lg font-bold mb-2 uppercase tracking-wide ${c.text}`}>
+                      Holistic Best Decision
+                    </h3>
+                    <p className="text-2xl font-bold text-gray-900 mb-2">{sys.best}</p>
+                    <p className="text-gray-700">{sys.bestDesc}</p>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
