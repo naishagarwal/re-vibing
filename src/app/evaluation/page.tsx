@@ -236,6 +236,8 @@ export default function Evaluation() {
   const [feedbackReason, setFeedbackReason] = useState('');
   const [reEvalLoading, setReEvalLoading] = useState<string | null>(null);
   const [reEvalResults, setReEvalResults] = useState<Record<string, any[]>>({});
+  const [optimizeLoading, setOptimizeLoading] = useState<string | null>(null);
+  const [optimizeResults, setOptimizeResults] = useState<Record<string, any[]>>({});
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -346,6 +348,40 @@ export default function Evaluation() {
     showToast(`Applied updated scores for ${sysName}`);
   };
 
+  const triggerOptimize = async (sysName: string) => {
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
+    setOptimizeLoading(sysName);
+
+    try {
+      const res = await fetch('/api/eval-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'optimize',
+          system: sysName,
+          variants: sysEval.table,
+          explanations: sysEval.explanations,
+          dimensions: Object.values(DIM_FULL),
+          dimDescriptions: DIM_DESC,
+          problem: sysEval.problem,
+          feedback: feedbackLog,
+        }),
+      });
+      const data = await res.json();
+      if (data.optimized) {
+        setOptimizeResults(prev => ({ ...prev, [sysName]: data.optimized }));
+        showToast(`Optimization proposals ready for ${sysName}`);
+      } else {
+        showToast(`Error: ${data.error || 'Unknown error'}`);
+      }
+    } catch (e: any) {
+      showToast(`Error: ${e.message}`);
+    } finally {
+      setOptimizeLoading(null);
+    }
+  };
+
   const systemFeedbackCount = (sysName: string) =>
     feedbackLog.filter(fb => fb.system === sysName).length;
 
@@ -421,7 +457,9 @@ export default function Evaluation() {
             const c = COLOR_MAP[sys.color] || COLOR_MAP.blue;
             const fbCount = systemFeedbackCount(sys.name);
             const hasReEval = !!reEvalResults[sys.name];
+            const hasOptimize = !!optimizeResults[sys.name];
             const isLoading = reEvalLoading === sys.name;
+            const isOptimizing = optimizeLoading === sys.name;
 
             return (
               <div key={sys.name} className="bg-white rounded-xl shadow-md border overflow-hidden">
@@ -451,6 +489,13 @@ export default function Evaluation() {
                         className="bg-indigo-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm flex items-center gap-2">
                         {isLoading && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                         {isLoading ? 'Re-evaluating...' : 'Re-evaluate with Claude'}
+                      </button>
+                      <button onClick={() => triggerOptimize(sys.name)}
+                        disabled={isOptimizing}
+                        title="Ask Claude to propose design improvements that optimize for higher scores"
+                        className="bg-emerald-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-emerald-700 disabled:opacity-60 transition-colors shadow-sm flex items-center gap-2">
+                        {isOptimizing && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
+                        {isOptimizing ? 'Optimizing...' : 'Optimize Variants'}
                       </button>
                     </div>
                   </div>
@@ -532,6 +577,55 @@ export default function Evaluation() {
                               {u.changes && u.changes !== 'No change' && (
                                 <span className="text-gray-600 ml-2">&mdash; {u.changes}</span>
                               )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Optimization proposals */}
+                  {hasOptimize && (
+                    <div className="mb-6 border border-emerald-200 rounded-lg bg-emerald-50 p-4">
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="font-bold text-emerald-800 text-lg">Optimization Proposals</h4>
+                        <button onClick={() => setOptimizeResults(prev => { const n = { ...prev }; delete n[sys.name]; return n; })}
+                          className="text-sm text-emerald-600 hover:text-emerald-800">Dismiss</button>
+                      </div>
+                      <div className="space-y-5">
+                        {optimizeResults[sys.name].map((opt: any) => {
+                          const old = sys.table.find(r => r.name === opt.name);
+                          const delta = old ? opt.predictedTotal - old.tot : 0;
+                          return (
+                            <div key={opt.name} className="bg-white rounded-lg p-4 border border-emerald-200">
+                              <div className="flex items-center justify-between mb-2">
+                                <span className="font-bold text-gray-900">{opt.name}</span>
+                                <span className={`text-sm font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-green-100 text-green-700' : delta === 0 ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700'}`}>
+                                  {old?.tot ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
+                                </span>
+                              </div>
+                              <p className="text-sm text-gray-800 mb-2"><strong>Improvement:</strong> {opt.improvement}</p>
+                              <p className="text-sm text-gray-700 mb-2"><strong>Mechanism:</strong> {opt.mechanism}</p>
+                              <div className="flex items-center gap-4 mb-2 text-xs">
+                                <span className="text-emerald-700 font-medium">Targets: {(opt.targetDimensions || []).join(', ')}</span>
+                                <span className="text-gray-500">|</span>
+                                <span className="text-gray-600">Tradeoff: {opt.tradeoff}</span>
+                              </div>
+                              <div className="flex gap-3 text-xs">
+                                {DIM_KEYS.map((k, i) => {
+                                  const fullK = DIM_FULL[k];
+                                  const oldVal = old ? old[k] : 0;
+                                  const newVal = opt.predictedScores?.[fullK] ?? oldVal;
+                                  const changed = newVal !== oldVal;
+                                  return (
+                                    <span key={k} className={changed ? 'font-bold' : 'text-gray-400'}>
+                                      {DIM_LABELS[i]}: {changed ? (
+                                        <><span className="line-through text-red-400">{oldVal}</span> <span className="text-green-700">{newVal}</span></>
+                                      ) : oldVal}
+                                    </span>
+                                  );
+                                })}
+                              </div>
                             </div>
                           );
                         })}
