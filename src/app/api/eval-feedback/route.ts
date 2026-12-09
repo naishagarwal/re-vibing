@@ -1,86 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, prefer-const */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
-import { join } from 'path';
+import { setPage, allPages } from '../generated-store';
 
 let feedbackStore: any[] = [];
-
-const SOURCE_MAP: Record<string, Record<string, string>> = {
-  'Misty': {
-    'Original (Semantic Diff)': 'misty',
-    'Multiple Variations (A/B)': 'misty-variants',
-    'Voice Driven': 'misty-voice',
-    'Intensity Slider': 'misty-slider',
-    'Lasso Region': 'misty-lasso',
-  },
-  'Selenite': {
-    'Original (Text Matrix)': 'selenite',
-    'Quantitative Scoring': 'selenite-scoring',
-    'Interactive Decision Tree': 'selenite-kanban',
-    'Conversational QA': 'selenite-swipe',
-    'Radar Chart': 'selenite-radar',
-  },
-  'VideoDiff': {
-    'Original (Parallel Transcripts)': 'videodiff',
-    'Inline Merge UI': 'videodiff-merge',
-    'Timeline NLE': 'videodiff-timeline',
-    'Rule-based Constraints': 'videodiff-rules',
-    'Storyboard Comics': 'videodiff-storyboard',
-  },
-  'TaleBrush': {
-    'Original (Fortune Sketch)': 'talebrush',
-    'Discrete Emotion Sliders': 'talebrush-sliders',
-    'Emoji Timeline': 'talebrush-emoji',
-    'Branching Narrative': 'talebrush-branching',
-    'Story Cards': 'talebrush-emoji',
-  },
-  'BubbleCursor': {
-    'Original (Voronoi Resizing)': 'bubblecursor',
-    'Gravity Wells (Magnetic)': 'bubblecursor-magnetic',
-  },
-  'Octopocus': {
-    'Original (Cursor Paths)': 'octopocus',
-    'Static Sidebar': 'octopocus-cheatsheet',
-    'Audio Sonification': 'octopocus-audio',
-    'Haptic Friction': 'octopocus-haptic',
-    'Ghost Tracing': 'octopocus-ghost',
-  },
-  'Shift': {
-    'Original (Callout Window)': 'shift',
-    'Offset Virtual Cursor': 'shift-offset',
-    'Fisheye Distortion': 'shift-fisheye',
-    'Transparent Finger': 'shift-transparent',
-    'Page Peel': 'shift-peel',
-  },
-  'CrossY': {
-    'Original (Line Crossing)': 'crossy',
-    'Dwell Selection': 'crossy-dwell',
-    'Pinch-to-Select': 'crossy-pinch',
-    'Radial Dial': 'crossy-dial',
-    'Scratch-off': 'crossy-scratch',
-  },
-  'Wedge': {
-    'Original (Isosceles Triangles)': 'wedge',
-    'Halo (Baudisch)': 'wedge-halo',
-    'Mini-map Radar': 'wedge-radar',
-    'Edge Glow': 'wedge-glow',
-    '3D Arrows': 'wedge-arrows',
-  },
-};
-
-function resolveSourceDir(system: string, variant: string): string | null {
-  const sysMap = SOURCE_MAP[system];
-  if (sysMap && sysMap[variant]) {
-    return join(process.cwd(), 'src', 'app', sysMap[variant]);
-  }
-  for (const [, variants] of Object.entries(SOURCE_MAP)) {
-    if (variants[variant]) {
-      return join(process.cwd(), 'src', 'app', variants[variant]);
-    }
-  }
-  return null;
-}
 
 function slugify(system: string, name: string, iteration: number): string {
   const base = system.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -89,7 +12,7 @@ function slugify(system: string, name: string, iteration: number): string {
 }
 
 export async function GET() {
-  return NextResponse.json({ feedback: feedbackStore });
+  return NextResponse.json({ feedback: feedbackStore, generated: allPages() });
 }
 
 export async function POST(req: Request) {
@@ -268,20 +191,9 @@ Respond with ONLY a JSON array:
     if (action === 'generate') {
       const { system, variant, improvement, mechanism, targetDimensions, predictedScores, iteration } = body;
 
-      const sourceDir = resolveSourceDir(system, variant);
-      if (!sourceDir || !existsSync(sourceDir)) {
-        return NextResponse.json({ error: `Source not found for ${system}/${variant}` }, { status: 400 });
-      }
-
-      const pagePath = join(sourceDir, 'page.tsx');
-      if (!existsSync(pagePath)) {
-        return NextResponse.json({ error: `No page.tsx in ${sourceDir}` }, { status: 400 });
-      }
-
-      const sourceCode = readFileSync(pagePath, 'utf-8');
       const slug = slugify(system, variant, iteration || 2);
 
-      const prompt = `You are generating an improved version of a React interface component.
+      const prompt = `You are generating an improved version of an HCI interaction technique as a standalone web page.
 
 SYSTEM: "${system}"
 BASE VARIANT: "${variant}"
@@ -290,24 +202,45 @@ MECHANISM: ${mechanism}
 TARGET DIMENSIONS: ${(targetDimensions || []).join(', ')}
 PREDICTED SCORES: ${JSON.stringify(predictedScores)}
 
-ORIGINAL SOURCE CODE:
-\`\`\`tsx
-${sourceCode}
-\`\`\`
-
-Generate a COMPLETE, working React page component that implements the described improvement.
+Generate a COMPLETE standalone HTML page that implements the described improvement as an interactive demo.
 
 RULES:
-- Output ONLY the complete TypeScript/React code for page.tsx — no explanations, no markdown fences
-- Must be a valid Next.js page: "use client" directive, default export
-- Use the same imports pattern as the original (React, Link from next/link, etc.)
-- Include a "← Back to Showcase" link to "/" at the top
-- Include a title that clearly identifies this as an improved version: "${variant} (v${iteration || 2})"
-- Include a subtitle describing the improvement
-- The component must be self-contained — no external dependencies beyond what the original uses
-- Implement the actual interaction mechanism described, not just a mockup
-- Keep the same visual style/theme as the original
-- The function name should be PascalCase based on the slug: ${slug.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join('')}`;
+- Output ONLY the complete HTML document — no explanations, no markdown fences
+- Use React 18 from CDN (unpkg.com/react@18, unpkg.com/react-dom@18, unpkg.com/@babel/standalone)
+- Use Tailwind CSS from CDN (cdn.tailwindcss.com)
+- Include a "← Back to Evaluation" link at the top that goes to "/evaluation"
+- Title: "${variant} (v${iteration || 2}) — ${system}"
+- Include a subtitle/description of the improvement
+- The page must be fully self-contained in one HTML file
+- Implement the ACTUAL interaction mechanism described — working clicks, drags, hovers, animations, state changes
+- Do NOT just describe the improvement — build a working interactive demo of it
+- Use Babel standalone for JSX transformation (type="text/babel" on script tags)
+- Use a clean, modern design with Tailwind utility classes
+- Make it look professional and polished
+
+HTML TEMPLATE TO FOLLOW:
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${variant} (v${iteration || 2}) — ${system}</title>
+  <script src="https://cdn.tailwindcss.com"><\/script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"><\/script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><\/script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"><\/script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    // Your React component here
+    function App() {
+      return <div>...</div>;
+    }
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  <\/script>
+</body>
+</html>`;
 
       const client = new Anthropic();
       const response = await client.messages.create({
@@ -316,23 +249,21 @@ RULES:
         messages: [{ role: 'user', content: prompt }],
       });
 
-      let generatedCode = response.content
+      let generatedHtml = response.content
         .filter((b): b is Anthropic.TextBlock => b.type === 'text')
         .map(b => b.text)
         .join('');
 
       // Strip markdown fences if present
-      generatedCode = generatedCode.replace(/^```(?:tsx?|javascript|jsx)?\n?/m, '').replace(/\n?```\s*$/m, '').trim();
+      generatedHtml = generatedHtml.replace(/^```(?:html)?\n?/m, '').replace(/\n?```\s*$/m, '').trim();
 
-      // Write the new page
-      const newDir = join(process.cwd(), 'src', 'app', slug);
-      mkdirSync(newDir, { recursive: true });
-      writeFileSync(join(newDir, 'page.tsx'), generatedCode);
+      // Store in memory
+      setPage(slug, { html: generatedHtml, system, variant, improvement });
 
       return NextResponse.json({
         generated: true,
         slug,
-        route: `/${slug}`,
+        route: `/api/generated/${slug}`,
         sourceVariant: variant,
         improvement,
       });
