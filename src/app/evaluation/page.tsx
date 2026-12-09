@@ -446,8 +446,9 @@ export default function Evaluation() {
                         </button>
                       )}
                       <button onClick={() => triggerReEval(sys.name)}
-                        disabled={isLoading}
-                        className="bg-indigo-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-60 transition-colors shadow-sm flex items-center gap-2">
+                        disabled={isLoading || fbCount === 0}
+                        title={fbCount === 0 ? 'Click on score cells to provide feedback first' : `Re-evaluate with ${fbCount} correction(s)`}
+                        className="bg-indigo-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-sm flex items-center gap-2">
                         {isLoading && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                         {isLoading ? 'Re-evaluating...' : 'Re-evaluate with Claude'}
                       </button>

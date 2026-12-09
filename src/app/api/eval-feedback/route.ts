@@ -27,6 +27,10 @@ export async function POST(req: Request) {
 
       const feedback = (clientFeedback || feedbackStore).filter((fb: any) => fb.system === system);
 
+      if (feedback.length === 0) {
+        return NextResponse.json({ error: 'No feedback yet for this system. Click on score cells to provide feedback first, then re-evaluate.' }, { status: 400 });
+      }
+
       let feedbackSection = '';
       if (feedback.length > 0) {
         const lines = feedback.map((fb: any) =>
@@ -78,7 +82,7 @@ Respond with ONLY a JSON array:
 
       const client = new Anthropic();
       const response = await client.messages.create({
-        model: 'claude-sonnet-4-5-20250514',
+        model: 'claude-sonnet-4-6',
         max_tokens: 4096,
         messages: [{ role: 'user', content: prompt }],
       });
