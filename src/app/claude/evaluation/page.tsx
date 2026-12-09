@@ -253,8 +253,53 @@ export default function ClaudeEvaluation() {
     }
   };
 
+  const applyOptimization = (sysName: string, opt: any) => {
+    setEvals(prev => prev.map(sys => {
+      if (sys.name !== sysName) return sys;
+      const existing = sys.table.find(r => r.name === opt.name);
+      if (!existing) return sys;
+
+      const newName = `${opt.name} (v${getVariantVersion(sys.table, opt.name)})`;
+      const eff = opt.predictedScores?.efficiency ?? existing.eff;
+      const pre = opt.predictedScores?.precision ?? existing.pre;
+      const cog = opt.predictedScores?.cognitive_load ?? existing.cog;
+      const vis = opt.predictedScores?.visual_unobtrusiveness ?? existing.vis;
+      const exp = opt.predictedScores?.expressiveness ?? existing.exp;
+      const newVariant: Variant = {
+        name: newName, eff, pre, cog, vis, exp,
+        tot: eff + pre + cog + vis + exp, bold: true,
+      };
+      const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
+      return {
+        ...sys,
+        table: [...sys.table, newVariant],
+        explanations: [...sys.explanations, newExplanation],
+      };
+    }));
+    showToast(`Applied: ${opt.name} → new optimized variant added`);
+  };
+
+  const applyAllOptimizations = (sysName: string) => {
+    const opts = optimizeResults[sysName];
+    if (!opts) return;
+    opts.forEach((opt: any) => applyOptimization(sysName, opt));
+    setOptimizeResults(prev => { const n = { ...prev }; delete n[sysName]; return n; });
+  };
+
+  const getVariantVersion = (table: Variant[], baseName: string) => {
+    let v = 2;
+    while (table.some(r => r.name === `${baseName} (v${v})`)) v++;
+    return v;
+  };
+
   const systemFeedbackCount = (sysName: string) =>
     feedbackLog.filter(fb => fb.system === sysName).length;
+
+  const iterationCount = (sysName: string) => {
+    const sys = evals.find(e => e.name === sysName);
+    if (!sys) return 0;
+    return sys.table.filter(r => /\(v\d+\)$/.test(r.name)).length;
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 p-8 font-sans">
@@ -263,7 +308,9 @@ export default function ClaudeEvaluation() {
           <Link href="/claude" className="text-violet-600 hover:underline font-bold mb-4 inline-block">← Back to Claude Prototypes</Link>
           <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Claude Evaluation: Rubric & Rankings</h1>
           <p className="text-xl text-gray-600 mb-4">Detailed analysis of each re-vibed system and its design decision variants.</p>
-          <p className="text-sm text-gray-500 mb-8">Click any score cell to give feedback. Your corrections are used by Claude to re-evaluate.</p>
+          <p className="text-sm text-gray-500 mb-8">
+            <strong>Evaluation loop:</strong> Review scores → Give feedback (click cells) → Re-evaluate → Optimize → Apply improvements → Repeat
+          </p>
 
           <div className="flex gap-3 mb-6">
             <Link href="/claude/evaluation/synthetic-tlx" className="inline-block bg-violet-600 text-white font-bold px-6 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md text-sm">
@@ -337,6 +384,7 @@ export default function ClaudeEvaluation() {
           {evals.map(sys => {
             const c = colorClasses(sys.color);
             const fbCount = systemFeedbackCount(sys.name);
+            const iters = iterationCount(sys.name);
             const hasReEval = !!reEvalResults[sys.name];
             const hasOptimize = !!optimizeResults[sys.name];
             const isLoading = reEvalLoading === sys.name;
@@ -354,6 +402,11 @@ export default function ClaudeEvaluation() {
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-xl font-bold text-gray-800">Variant Rankings</h3>
                     <div className="flex items-center gap-3">
+                      {iters > 0 && (
+                        <span className="text-xs bg-emerald-100 text-emerald-700 font-bold px-2 py-1 rounded-full">
+                          {iters} iteration{iters !== 1 ? 's' : ''}
+                        </span>
+                      )}
                       {fbCount > 0 && (
                         <span className="text-sm text-violet-600 font-medium">
                           {fbCount} correction{fbCount !== 1 ? 's' : ''}
@@ -471,9 +524,16 @@ export default function ClaudeEvaluation() {
                     <div className="mb-6 border border-emerald-200 rounded-lg bg-emerald-50 p-4">
                       <div className="flex items-center justify-between mb-4">
                         <h4 className="font-bold text-emerald-800 text-lg">Optimization Proposals</h4>
-                        <button onClick={() => setOptimizeResults(prev => { const n = { ...prev }; delete n[sys.name]; return n; })}
-                          className="text-sm text-emerald-600 hover:text-emerald-800">Dismiss</button>
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => applyAllOptimizations(sys.name)}
+                            className="bg-emerald-600 text-white text-sm font-bold px-4 py-1.5 rounded-lg hover:bg-emerald-700 transition-colors shadow-sm">
+                            Apply All as New Variants
+                          </button>
+                          <button onClick={() => setOptimizeResults(prev => { const n = { ...prev }; delete n[sys.name]; return n; })}
+                            className="text-sm text-emerald-600 hover:text-emerald-800 px-2 py-1.5">Dismiss</button>
+                        </div>
                       </div>
+                      <p className="text-xs text-emerald-700 mb-4">Each improvement is added as a new variant row in the table. You can then re-evaluate, give feedback, and optimize again.</p>
                       <div className="space-y-5">
                         {optimizeResults[sys.name].map((opt: any) => {
                           const old = sys.table.find(r => r.name === opt.name);
@@ -482,9 +542,15 @@ export default function ClaudeEvaluation() {
                             <div key={opt.name} className="bg-white rounded-lg p-4 border border-emerald-200">
                               <div className="flex items-center justify-between mb-2">
                                 <span className="font-bold text-gray-900">{opt.name}</span>
-                                <span className={`text-sm font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-green-100 text-green-700' : delta === 0 ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700'}`}>
-                                  {old?.tot ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
-                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span className={`text-sm font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-green-100 text-green-700' : delta === 0 ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700'}`}>
+                                    {old?.tot ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
+                                  </span>
+                                  <button onClick={() => { applyOptimization(sys.name, opt); setOptimizeResults(prev => { const n = { ...prev, [sys.name]: prev[sys.name].filter((o: any) => o.name !== opt.name) }; if (n[sys.name].length === 0) delete n[sys.name]; return n; }); }}
+                                    className="bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded hover:bg-emerald-700 transition-colors">
+                                    Apply
+                                  </button>
+                                </div>
                               </div>
                               <p className="text-sm text-gray-800 mb-2"><strong>Improvement:</strong> {opt.improvement}</p>
                               <p className="text-sm text-gray-700 mb-2"><strong>Mechanism:</strong> {opt.mechanism}</p>
