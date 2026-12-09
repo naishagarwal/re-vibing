@@ -22,3 +22,11 @@ export function allPages(): Record<string, string> {
   });
   return result;
 }
+
+export function allPagesDetailed(): { slug: string; system: string; variant: string; improvement: string; route: string }[] {
+  const items: { slug: string; system: string; variant: string; improvement: string; route: string }[] = [];
+  store.forEach((page, slug) => {
+    items.push({ slug, system: page.system, variant: page.variant, improvement: page.improvement, route: `/api/generated/${slug}` });
+  });
+  return items;
+}

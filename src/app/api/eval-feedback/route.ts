@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, prefer-const */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { setPage, allPages } from '../generated-store';
+import { setPage, allPages, allPagesDetailed } from '../generated-store';
 
 let feedbackStore: any[] = [];
 
@@ -12,7 +12,7 @@ function slugify(system: string, name: string, iteration: number): string {
 }
 
 export async function GET() {
-  return NextResponse.json({ feedback: feedbackStore, generated: allPages() });
+  return NextResponse.json({ feedback: feedbackStore, generated: allPages(), generatedVariants: allPagesDetailed() });
 }
 
 export async function POST(req: Request) {
