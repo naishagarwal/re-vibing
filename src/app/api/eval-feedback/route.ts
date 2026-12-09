@@ -1,26 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { readFileSync, writeFileSync, existsSync } from 'fs';
-import { join } from 'path';
 
-const FEEDBACK_PATH = join(process.cwd(), 'eval-feedback.json');
-
-function loadFeedback(): any[] {
-  if (!existsSync(FEEDBACK_PATH)) return [];
-  try {
-    return JSON.parse(readFileSync(FEEDBACK_PATH, 'utf-8'));
-  } catch {
-    return [];
-  }
-}
-
-function saveFeedback(entries: any[]) {
-  writeFileSync(FEEDBACK_PATH, JSON.stringify(entries, null, 2));
-}
+let feedbackStore: any[] = [];
 
 export async function GET() {
-  return NextResponse.json({ feedback: loadFeedback() });
+  return NextResponse.json({ feedback: feedbackStore });
 }
 
 export async function POST(req: Request) {
@@ -30,19 +15,17 @@ export async function POST(req: Request) {
 
     if (action === 'feedback') {
       const { system, variant, dimension, agentScore, humanScore, reason } = body;
-      const entries = loadFeedback();
-      entries.push({
+      feedbackStore.push({
         system, variant, dimension, agentScore, humanScore, reason,
         timestamp: new Date().toISOString(),
       });
-      saveFeedback(entries);
-      return NextResponse.json({ ok: true, count: entries.length });
+      return NextResponse.json({ ok: true, count: feedbackStore.length });
     }
 
     if (action === 're-evaluate') {
-      const { system, variants, explanations, dimensions, dimDescriptions, problem } = body;
+      const { system, variants, explanations, dimensions, dimDescriptions, problem, feedback: clientFeedback } = body;
 
-      const feedback = loadFeedback().filter((fb: any) => fb.system === system);
+      const feedback = (clientFeedback || feedbackStore).filter((fb: any) => fb.system === system);
 
       let feedbackSection = '';
       if (feedback.length > 0) {

@@ -302,6 +302,7 @@ export default function Evaluation() {
           dimensions: Object.values(DIM_FULL),
           dimDescriptions: DIM_DESC,
           problem: sysEval.problem,
+          feedback: feedbackLog,
         }),
       });
       const data = await res.json();
