@@ -12,7 +12,7 @@ function slugify(system: string, name: string, iteration: number): string {
 }
 
 export async function GET() {
-  return NextResponse.json({ feedback: feedbackStore, generated: allPages(), generatedVariants: allPagesDetailed() });
+  return NextResponse.json({ feedback: feedbackStore, generated: await allPages(), generatedVariants: await allPagesDetailed() });
 }
 
 export async function POST(req: Request) {
@@ -259,7 +259,7 @@ HTML TEMPLATE TO FOLLOW:
       generatedHtml = generatedHtml.replace(/^```(?:html)?\n?/m, '').replace(/\n?```\s*$/m, '').trim();
 
       // Store in memory
-      setPage(slug, { html: generatedHtml, system, variant, improvement });
+      await setPage(slug, { html: generatedHtml, system, variant, improvement });
 
       return NextResponse.json({
         generated: true,
