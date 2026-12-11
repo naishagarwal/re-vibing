@@ -63,6 +63,50 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { action } = body;
 
+    if (action === 'extract-pdf') {
+      const { pdf } = body;
+      if (!pdf) return NextResponse.json({ error: 'No PDF provided' }, { status: 400 });
+
+      const client = new Anthropic();
+      const response = await client.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 4096,
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'document',
+              source: { type: 'base64', media_type: 'application/pdf', data: pdf },
+            },
+            {
+              type: 'text',
+              text: `Extract the following from this research paper and respond with ONLY a JSON object:
+
+{
+  "name": "The system/tool name presented in the paper (short, e.g. 'TaleBrush', 'BubbleCursor')",
+  "citation": "Authors et al., Venue Year (e.g. 'Chung et al., CHI 2022')",
+  "problem": "The core problem the paper addresses, in 2-3 sentences",
+  "systemDescription": "A detailed description of the system's design, interaction techniques, visual elements, key features, and how users interact with it. Be thorough — include enough detail (4-8 sentences) that someone could re-implement the core interaction. Focus on the INTERFACE and INTERACTION design, not the algorithm or ML model behind it."
+}`,
+            },
+          ],
+        }],
+      });
+
+      const text = response.content
+        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map(b => b.text)
+        .join('');
+
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) {
+        return NextResponse.json({ error: 'Failed to extract paper details', raw: text.slice(0, 500) }, { status: 500 });
+      }
+
+      const extracted = JSON.parse(match[0]);
+      return NextResponse.json(extracted);
+    }
+
     if (action === 'create') {
       const { name, paper, problem, systemPrompt } = body;
       const id = slugify(name);
