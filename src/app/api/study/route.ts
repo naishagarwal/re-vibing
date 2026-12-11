@@ -82,9 +82,18 @@ Based on this system, generate:
 
 1. A concise description of the system (2-3 sentences capturing what it does and how)
 2. 3-4 key design decisions that define this system's approach (each is a named concept with a description of the design choice made)
-3. 4-5 evaluation dimensions that are most relevant for evaluating THIS specific system (not generic ones - think about what matters for this particular interaction). Each needs a short key (snake_case), a label (3-4 chars uppercase), and a description.
-4. 3-4 alternative variant designs that explore different approaches to the same problem. For each variant: a name, scores on your evaluation dimensions (1-5), whether it's a strong contender (bold), and a 2-3 sentence explanation.
+3. 2-3 ADDITIONAL evaluation dimensions that are specific to THIS system (beyond the 5 standard ones below). Each needs a short key (snake_case), a label (3-4 chars uppercase), and a description.
+4. 3-4 alternative variant designs that explore different approaches to the same problem. For each variant: a name, scores on ALL dimensions (the 5 standard ones PLUS your additional ones, all scored 1-5), whether it's a strong contender (bold), and a 2-3 sentence explanation.
 5. Which variant(s) are best overall, and why.
+
+THE 5 STANDARD DIMENSIONS (always included — these let us compare across different systems):
+- "efficiency" (EFF): Speed of interaction and reduction of physical motor steps to accomplish the task.
+- "precision" (PRE): Granularity of control and ability to specify exact outcomes without accidental errors.
+- "cognitive_load" (COG): Ease of understanding; how little mental effort is required to use the system effectively.
+- "visual_unobtrusiveness" (VIS): Minimization of screen clutter, visual distraction, and content occlusion.
+- "expressiveness" (EXP): Richness and range of intentions the user can communicate through the interface.
+
+Do NOT include these 5 in the "dimensions" array — they are added automatically. Only return your ADDITIONAL system-specific dimensions.
 
 Respond with ONLY a JSON object:
 {
@@ -93,12 +102,12 @@ Respond with ONLY a JSON object:
     {"name": "Decision Name", "description": "What design choice was made and why"}
   ],
   "dimensions": [
-    {"key": "snake_case_key", "label": "LBL", "description": "What this dimension measures"}
+    {"key": "snake_case_key", "label": "LBL", "description": "What this dimension measures (ONLY additional ones, NOT the 5 standard)"}
   ],
   "variants": [
     {
       "name": "Variant Name",
-      "scores": {"dimension_key": N, ...},
+      "scores": {"efficiency": N, "precision": N, "cognitive_load": N, "visual_unobtrusiveness": N, "expressiveness": N, "your_custom_key": N, ...},
       "total": N,
       "bold": true/false,
       "explanation": "2-3 sentence explanation"
@@ -125,6 +134,17 @@ Respond with ONLY a JSON object:
       }
 
       const analysis = JSON.parse(jsonMatch[0]);
+
+      const STANDARD_DIMS = [
+        { key: 'efficiency', label: 'EFF', description: 'Speed of interaction and reduction of physical motor steps to accomplish the task.' },
+        { key: 'precision', label: 'PRE', description: 'Granularity of control and ability to specify exact outcomes without accidental errors.' },
+        { key: 'cognitive_load', label: 'COG', description: 'Ease of understanding; how little mental effort is required to use the system effectively.' },
+        { key: 'visual_unobtrusiveness', label: 'VIS', description: 'Minimization of screen clutter, visual distraction, and content occlusion.' },
+        { key: 'expressiveness', label: 'EXP', description: 'Richness and range of intentions the user can communicate through the interface.' },
+      ];
+      const standardKeys = new Set(STANDARD_DIMS.map(d => d.key));
+      const customDims = (analysis.dimensions || []).filter((d: any) => !standardKeys.has(d.key));
+      analysis.dimensions = [...STANDARD_DIMS, ...customDims];
 
       // Step 2: Generate the original interface
       const interfacePrompt = `Generate a COMPLETE standalone HTML page that implements an interactive demo of the following HCI system.
