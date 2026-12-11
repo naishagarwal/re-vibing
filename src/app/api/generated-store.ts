@@ -24,6 +24,8 @@ function getRedis(): Redis | null {
 
 // In-memory fallback for local dev without Redis
 const memStore = new Map<string, GeneratedPage>();
+const memFeedback = new Map<string, any[]>();
+const memEvents = new Map<string, any[]>();
 
 export async function setPage(slug: string, page: GeneratedPage): Promise<void> {
   const redis = getRedis();
@@ -86,4 +88,86 @@ export async function allPagesDetailed(): Promise<{ slug: string; system: string
     });
   }
   return items;
+}
+
+// --- Study log: feedback + events, keyed by system ---
+
+export type FeedbackEntry = {
+  system: string;
+  variant: string;
+  dimension: string;
+  agentScore: number;
+  humanScore: number;
+  reason: string;
+  timestamp: string;
+};
+
+export type StudyEvent = {
+  type: 're-evaluate' | 'optimize' | 'generate' | 'apply-re-eval';
+  system: string;
+  timestamp: string;
+  data: any;
+};
+
+export async function addFeedback(system: string, entry: FeedbackEntry): Promise<void> {
+  const redis = getRedis();
+  if (redis) {
+    await redis.rpush(`feedback:${system}`, JSON.stringify(entry));
+    await redis.rpush('feedback:_all', JSON.stringify(entry));
+  } else {
+    if (!memFeedback.has(system)) memFeedback.set(system, []);
+    memFeedback.get(system)!.push(entry);
+  }
+}
+
+export async function getFeedback(system?: string): Promise<FeedbackEntry[]> {
+  const redis = getRedis();
+  if (redis) {
+    const key = system ? `feedback:${system}` : 'feedback:_all';
+    const raw = await redis.lrange<string>(key, 0, -1);
+    return (raw || []).map(r => typeof r === 'string' ? JSON.parse(r) : r as unknown as FeedbackEntry);
+  }
+  if (system) return memFeedback.get(system) || [];
+  const all: FeedbackEntry[] = [];
+  memFeedback.forEach(entries => all.push(...entries));
+  return all;
+}
+
+export async function addEvent(system: string, event: StudyEvent): Promise<void> {
+  const redis = getRedis();
+  if (redis) {
+    await redis.rpush(`events:${system}`, JSON.stringify(event));
+  } else {
+    if (!memEvents.has(system)) memEvents.set(system, []);
+    memEvents.get(system)!.push(event);
+  }
+}
+
+export async function getEvents(system: string): Promise<StudyEvent[]> {
+  const redis = getRedis();
+  if (redis) {
+    const raw = await redis.lrange<string>(`events:${system}`, 0, -1);
+    return (raw || []).map(r => typeof r === 'string' ? JSON.parse(r) : r as unknown as StudyEvent);
+  }
+  return memEvents.get(system) || [];
+}
+
+export async function getSystemLog(system: string): Promise<{ feedback: FeedbackEntry[]; events: StudyEvent[] }> {
+  const [feedback, events] = await Promise.all([getFeedback(system), getEvents(system)]);
+  return { feedback, events };
+}
+
+export async function getAllSystems(): Promise<string[]> {
+  const redis = getRedis();
+  if (redis) {
+    const keys = await redis.keys('feedback:*');
+    return keys
+      .map(k => k.replace('feedback:', ''))
+      .filter(k => k !== '_all')
+      .sort();
+  }
+  const keys: string[] = [];
+  memFeedback.forEach((_, k) => keys.push(k));
+  memEvents.forEach((_, k) => { if (!keys.includes(k)) keys.push(k); });
+  return keys.sort();
 }

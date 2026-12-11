@@ -1,9 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, prefer-const */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { setPage, allPages, allPagesDetailed } from '../generated-store';
-
-let feedbackStore: any[] = [];
+import { setPage, allPages, allPagesDetailed, addFeedback, getFeedback, addEvent, getSystemLog, getAllSystems } from '../generated-store';
 
 function slugify(system: string, name: string, iteration: number): string {
   const base = system.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -11,8 +9,26 @@ function slugify(system: string, name: string, iteration: number): string {
   return `${base}-${suffix}-v${iteration}`;
 }
 
-export async function GET() {
-  return NextResponse.json({ feedback: feedbackStore, generated: await allPages(), generatedVariants: await allPagesDetailed() });
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const system = searchParams.get('system');
+
+  if (system === '_all_systems') {
+    const systems = await getAllSystems();
+    return NextResponse.json({ systems });
+  }
+
+  if (system) {
+    const log = await getSystemLog(system);
+    return NextResponse.json(log);
+  }
+
+  const [feedback, generated, generatedVariants] = await Promise.all([
+    getFeedback(),
+    allPages(),
+    allPagesDetailed(),
+  ]);
+  return NextResponse.json({ feedback, generated, generatedVariants });
 }
 
 export async function POST(req: Request) {
@@ -22,17 +38,20 @@ export async function POST(req: Request) {
 
     if (action === 'feedback') {
       const { system, variant, dimension, agentScore, humanScore, reason } = body;
-      feedbackStore.push({
+      const entry = {
         system, variant, dimension, agentScore, humanScore, reason,
         timestamp: new Date().toISOString(),
-      });
-      return NextResponse.json({ ok: true, count: feedbackStore.length });
+      };
+      await addFeedback(system, entry);
+      const allFeedback = await getFeedback();
+      return NextResponse.json({ ok: true, count: allFeedback.length });
     }
 
     if (action === 're-evaluate') {
       const { system, variants, explanations, dimensions, dimDescriptions, problem, feedback: clientFeedback } = body;
 
-      const feedback = (clientFeedback || feedbackStore).filter((fb: any) => fb.system === system);
+      const storedFeedback = await getFeedback(system);
+      const feedback = clientFeedback ? clientFeedback.filter((fb: any) => fb.system === system) : storedFeedback;
 
       if (feedback.length === 0) {
         return NextResponse.json({ error: 'No feedback yet for this system. Click on score cells to provide feedback first, then re-evaluate.' }, { status: 400 });
@@ -105,13 +124,20 @@ Respond with ONLY a JSON array:
       }
 
       const updated = JSON.parse(match[0]);
+      await addEvent(system, {
+        type: 're-evaluate',
+        system,
+        timestamp: new Date().toISOString(),
+        data: { feedbackUsed: feedback.length, variants: updated },
+      });
       return NextResponse.json({ updated });
     }
 
     if (action === 'optimize') {
       const { system, variants, explanations, dimensions, dimDescriptions, problem, feedback: clientFeedback } = body;
 
-      const feedback = (clientFeedback || feedbackStore).filter((fb: any) => fb.system === system);
+      const storedFeedback = await getFeedback(system);
+      const feedback = clientFeedback ? clientFeedback.filter((fb: any) => fb.system === system) : storedFeedback;
 
       let feedbackSection = '';
       if (feedback.length > 0) {
@@ -185,6 +211,12 @@ Respond with ONLY a JSON array:
       }
 
       const optimized = JSON.parse(match[0]);
+      await addEvent(system, {
+        type: 'optimize',
+        system,
+        timestamp: new Date().toISOString(),
+        data: { proposals: optimized },
+      });
       return NextResponse.json({ optimized });
     }
 
@@ -258,8 +290,13 @@ HTML TEMPLATE TO FOLLOW:
       // Strip markdown fences if present
       generatedHtml = generatedHtml.replace(/^```(?:html)?\n?/m, '').replace(/\n?```\s*$/m, '').trim();
 
-      // Store in memory
       await setPage(slug, { html: generatedHtml, system, variant, improvement });
+      await addEvent(system, {
+        type: 'generate',
+        system,
+        timestamp: new Date().toISOString(),
+        data: { slug, variant, improvement, mechanism, targetDimensions, predictedScores, iteration: iteration || 2 },
+      });
 
       return NextResponse.json({
         generated: true,
