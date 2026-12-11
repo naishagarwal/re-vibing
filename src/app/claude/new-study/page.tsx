@@ -11,69 +11,11 @@ export default function NewStudy() {
   const [paper, setPaper] = useState('');
   const [problem, setProblem] = useState('');
   const [systemPrompt, setSystemPrompt] = useState('');
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
-  const [pdfName, setPdfName] = useState('');
-  const [extracting, setExtracting] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handlePdfUpload = async (file: File) => {
-    if (!file || file.type !== 'application/pdf') {
-      setError('Please upload a PDF file.');
-      return;
-    }
-    if (file.size > 20 * 1024 * 1024) {
-      setError('PDF must be under 20 MB.');
-      return;
-    }
-
-    setPdfName(file.name);
-    setExtracting(true);
-    setError('');
-    setStatus('Extracting paper details from PDF... This may take 15-30 seconds.');
-
-    try {
-      const buffer = await file.arrayBuffer();
-      const base64 = btoa(
-        new Uint8Array(buffer).reduce((data, byte) => data + String.fromCharCode(byte), '')
-      );
-
-      const res = await fetch('/api/study', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'extract-pdf', pdf: base64 }),
-      });
-
-      const data = await res.json();
-      if (data.error) {
-        setError(data.error);
-      } else {
-        if (data.name && !name) setName(data.name);
-        if (data.citation) setPaper(data.citation);
-        if (data.problem) setProblem(data.problem);
-        if (data.systemDescription) setSystemPrompt(data.systemDescription);
-        setStatus('Paper details extracted! Review and edit the fields below, then generate.');
-      }
-    } catch (e: any) {
-      setError(`PDF extraction failed: ${e.message}`);
-    } finally {
-      setExtracting(false);
-    }
-  };
-
-  const onDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) handlePdfUpload(file);
-  };
-
-  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handlePdfUpload(file);
-  };
 
   const handleCreate = async () => {
     if (!name.trim() || !systemPrompt.trim()) return;
@@ -82,19 +24,31 @@ export default function NewStudy() {
     setStatus('Generating system analysis and interface... This may take 30-60 seconds.');
 
     try {
-      const res = await fetch('/api/study', {
+      const formData = new FormData();
+      formData.append('action', 'create');
+      formData.append('name', name.trim());
+      formData.append('paper', paper.trim() || 'Unknown');
+      formData.append('problem', problem.trim() || 'Not specified');
+      formData.append('systemPrompt', systemPrompt.trim());
+      if (pdfFile) {
+        formData.append('pdf', pdfFile);
+      }
+
+      const res = await fetch('/api/study/create', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'create',
-          name: name.trim(),
-          paper: paper.trim() || 'Unknown',
-          problem: problem.trim() || 'Not specified',
-          systemPrompt: systemPrompt.trim(),
-        }),
+        body: formData,
       });
 
-      const data = await res.json();
+      const text = await res.text();
+      let data: any;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        setError(`Server error: ${text.slice(0, 200)}`);
+        setLoading(false);
+        return;
+      }
+
       if (data.error) {
         setError(data.error);
         setLoading(false);
@@ -119,55 +73,10 @@ export default function NewStudy() {
         <h1 className="text-3xl font-extrabold text-gray-900 mb-2">New Study System</h1>
         <p className="text-gray-600 mb-8">
           Input a paper&apos;s details and system prompt to generate a re-vibed interface with evaluation criteria.
-          Claude will create the interface, design decision analysis, and custom evaluation dimensions.
+          Optionally upload the paper PDF for Claude to reference during generation.
         </p>
 
         <div className="bg-white rounded-xl shadow-md border p-6 space-y-6">
-          {/* PDF Upload */}
-          <div>
-            <label className="block text-sm font-bold text-gray-800 mb-2">Upload Paper PDF</label>
-            <div
-              onDragOver={e => { e.preventDefault(); setDragOver(true); }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={onDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-all ${
-                dragOver ? 'border-violet-500 bg-violet-50' :
-                pdfName ? 'border-green-400 bg-green-50' :
-                'border-gray-300 hover:border-violet-400 hover:bg-gray-50'
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".pdf,application/pdf"
-                onChange={onFileChange}
-                className="hidden"
-              />
-              {extracting ? (
-                <div className="flex items-center justify-center gap-2 text-violet-600">
-                  <span className="inline-block w-5 h-5 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
-                  <span className="font-medium">Reading paper...</span>
-                </div>
-              ) : pdfName ? (
-                <div>
-                  <p className="text-green-700 font-medium">{pdfName}</p>
-                  <p className="text-xs text-gray-500 mt-1">Click or drop another PDF to replace</p>
-                </div>
-              ) : (
-                <div>
-                  <p className="text-gray-600 font-medium">Drop a paper PDF here, or click to browse</p>
-                  <p className="text-xs text-gray-400 mt-1">Claude will extract the title, citation, problem, and system details</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div>
-            <div className="relative flex justify-center"><span className="bg-white px-3 text-xs text-gray-400 uppercase tracking-wide">or fill in manually</span></div>
-          </div>
-
           <div>
             <label className="block text-sm font-bold text-gray-800 mb-1">System / Paper Name *</label>
             <input
@@ -201,8 +110,7 @@ export default function NewStudy() {
           <div>
             <label className="block text-sm font-bold text-gray-800 mb-1">System Prompt *</label>
             <p className="text-xs text-gray-500 mb-2">
-              Paste the system prompt used to re-vibe this paper (e.g. from the UIST re-vibing workshop).
-              Include as much detail about the system&apos;s design, interaction techniques, and interface as possible.
+              Describe the system in detail, or paste the prompt used to re-vibe this paper.
             </p>
             <textarea
               value={systemPrompt}
@@ -210,6 +118,44 @@ export default function NewStudy() {
               placeholder="Describe the system in detail: its interaction model, visual design, key features, how users interact with it, what makes it unique..."
               className="w-full border rounded-lg px-4 py-2.5 text-sm h-48 font-mono focus:ring-2 focus:ring-violet-500 focus:border-transparent"
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold text-gray-800 mb-1">Paper PDF (optional)</label>
+            <p className="text-xs text-gray-500 mb-2">
+              Upload the paper so Claude can reference it when analyzing the system and generating the interface.
+            </p>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium px-4 py-2 rounded-lg border text-sm transition-colors"
+              >
+                {pdfFile ? 'Change PDF' : 'Upload PDF'}
+              </button>
+              {pdfFile && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-green-700 font-medium">{pdfFile.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => { setPdfFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                    className="text-xs text-red-500 hover:text-red-700"
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={e => {
+                  const file = e.target.files?.[0];
+                  if (file) setPdfFile(file);
+                }}
+                className="hidden"
+              />
+            </div>
           </div>
 
           {error && (
@@ -244,7 +190,7 @@ export default function NewStudy() {
         <div className="mt-8 bg-white rounded-xl shadow-sm border p-6">
           <h2 className="text-lg font-bold text-gray-800 mb-3">What happens next</h2>
           <ol className="list-decimal pl-5 space-y-2 text-sm text-gray-700">
-            <li>Claude analyzes the system prompt and generates a <strong>description</strong>, <strong>design decisions</strong>, and <strong>custom evaluation dimensions</strong></li>
+            <li>Claude analyzes the system prompt {pdfFile ? 'and paper PDF ' : ''}and generates a <strong>description</strong>, <strong>design decisions</strong>, and <strong>evaluation dimensions</strong></li>
             <li>An interactive <strong>re-vibed interface</strong> is generated as a working demo</li>
             <li>Alternative <strong>variant designs</strong> are proposed with predicted scores</li>
             <li>You&apos;re taken to the <strong>evaluation page</strong> where you can:
