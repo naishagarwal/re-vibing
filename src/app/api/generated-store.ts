@@ -53,6 +53,10 @@ export type StudySystem = {
   bestDesc: string;
   originalRoute?: string;
   createdAt: string;
+  initialVariants?: StudyVariant[];
+  initialExplanations?: { name: string; text: string }[];
+  initialBest?: string;
+  initialBestDesc?: string;
 };
 
 // In-memory fallback for local dev without Redis
@@ -309,4 +313,19 @@ export async function updateStudy(id: string, updates: Partial<StudySystem>): Pr
   const updated = { ...existing, ...updates };
   await saveStudy(updated);
   return updated;
+}
+
+export async function clearStudyHistory(systemName: string): Promise<void> {
+  const redis = getRedis();
+  if (redis) {
+    await Promise.all([
+      redis.del(`feedback:${systemName}`),
+      redis.del(`events:${systemName}`),
+      redis.del(`snapshots:${systemName}`),
+    ]);
+  } else {
+    memFeedback.delete(systemName);
+    memEvents.delete(systemName);
+    memSnapshots.delete(systemName);
+  }
 }

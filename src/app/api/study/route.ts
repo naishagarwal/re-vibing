@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { saveStudy, getAllStudies, getStudy, updateStudy, setPage, getFeedback, getEvents, getSnapshots, allPagesDetailed, type StudySystem } from '../generated-store';
+import { saveStudy, getAllStudies, getStudy, updateStudy, clearStudyHistory, setPage, getFeedback, getEvents, getSnapshots, allPagesDetailed, type StudySystem } from '../generated-store';
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '').replace(/^-+/, '');
@@ -194,6 +194,12 @@ RULES:
         improvement: 'Original re-vibed implementation',
       });
 
+      const variants = analysis.variants.map((v: any) => ({
+        ...v,
+        generatedRoute: v.name === analysis.variants[0]?.name ? `/api/generated/${originalSlug}` : undefined,
+      }));
+      const explanations = analysis.variants.map((v: any) => ({ name: v.name, text: v.explanation }));
+
       const study: StudySystem = {
         id,
         name,
@@ -204,15 +210,16 @@ RULES:
         color: COLORS[Math.floor(Math.random() * COLORS.length)],
         dimensions: analysis.dimensions,
         designDecisions: analysis.designDecisions,
-        variants: analysis.variants.map((v: any) => ({
-          ...v,
-          generatedRoute: v.name === analysis.variants[0]?.name ? `/api/generated/${originalSlug}` : undefined,
-        })),
-        explanations: analysis.variants.map((v: any) => ({ name: v.name, text: v.explanation })),
+        variants,
+        explanations,
         best: analysis.best,
         bestDesc: analysis.bestDesc,
         originalRoute: `/api/generated/${originalSlug}`,
         createdAt: new Date().toISOString(),
+        initialVariants: JSON.parse(JSON.stringify(variants)),
+        initialExplanations: JSON.parse(JSON.stringify(explanations)),
+        initialBest: analysis.best,
+        initialBestDesc: analysis.bestDesc,
       };
 
       await saveStudy(study);
@@ -238,6 +245,42 @@ RULES:
       const { id, variants, explanations, best, bestDesc } = body;
       const updated = await updateStudy(id, { variants, explanations, best, bestDesc });
       if (!updated) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+      return NextResponse.json({ study: updated });
+    }
+
+    if (action === 'set-initial') {
+      const { id } = body;
+      const study = await getStudy(id);
+      if (!study) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+      if (study.initialVariants) return NextResponse.json({ study, message: 'Already has initial state' });
+      const updated = await updateStudy(id, {
+        initialVariants: JSON.parse(JSON.stringify(study.variants)),
+        initialExplanations: JSON.parse(JSON.stringify(study.explanations)),
+        initialBest: study.best,
+        initialBestDesc: study.bestDesc,
+      });
+      return NextResponse.json({ study: updated });
+    }
+
+    if (action === 'reset') {
+      const { id } = body;
+      const study = await getStudy(id);
+      if (!study) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+
+      const resetVariants = study.initialVariants || study.variants;
+      const resetExplanations = study.initialExplanations || study.explanations;
+      const resetBest = study.initialBest || study.best;
+      const resetBestDesc = study.initialBestDesc || study.bestDesc;
+
+      const updated = await updateStudy(id, {
+        variants: JSON.parse(JSON.stringify(resetVariants)),
+        explanations: JSON.parse(JSON.stringify(resetExplanations)),
+        best: resetBest,
+        bestDesc: resetBestDesc,
+      });
+
+      await clearStudyHistory(study.name);
+
       return NextResponse.json({ study: updated });
     }
 

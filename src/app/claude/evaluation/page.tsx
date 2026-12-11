@@ -183,6 +183,8 @@ function EvaluationContent() {
   const [addingVariant, setAddingVariant] = useState<string | null>(null);
   const [newVariantName, setNewVariantName] = useState('');
   const [newVariantReasoning, setNewVariantReasoning] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     const loadData = async () => {
@@ -594,6 +596,29 @@ function EvaluationContent() {
     showToast(`Added custom variant: ${newVariant.name}`);
   };
 
+  const resetStudy = async () => {
+    if (!studyId) return;
+    setResetting(true);
+    try {
+      const res = await fetch('/api/study', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'reset', id: studyId }),
+      });
+      const data = await res.json();
+      if (data.study) {
+        window.location.reload();
+      } else {
+        showToast(`Reset error: ${data.error || 'Unknown error'}`);
+      }
+    } catch (e: any) {
+      showToast(`Reset error: ${e.message}`);
+    } finally {
+      setResetting(false);
+      setConfirmReset(false);
+    }
+  };
+
   const systemFeedbackCount = (sysName: string) =>
     feedbackLog.filter(fb => fb.system === sysName).length;
 
@@ -656,6 +681,26 @@ function EvaluationContent() {
                 className="inline-block bg-gray-800 text-white font-bold px-6 py-3 rounded-full hover:bg-gray-900 transition-colors shadow-md text-sm">
                 Export Study Data (JSON)
               </button>
+            )}
+            {studyId && (
+              confirmReset ? (
+                <span className="inline-flex items-center gap-2">
+                  <span className="text-sm text-red-600 font-medium">Reset all progress?</span>
+                  <button onClick={resetStudy} disabled={resetting}
+                    className="inline-block bg-red-600 text-white font-bold px-5 py-3 rounded-full hover:bg-red-700 disabled:opacity-50 transition-colors shadow-md text-sm">
+                    {resetting ? 'Resetting...' : 'Yes, Reset'}
+                  </button>
+                  <button onClick={() => setConfirmReset(false)}
+                    className="inline-block bg-gray-200 text-gray-700 font-bold px-5 py-3 rounded-full hover:bg-gray-300 transition-colors shadow-md text-sm">
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <button onClick={() => setConfirmReset(true)}
+                  className="inline-block bg-red-100 text-red-700 font-bold px-6 py-3 rounded-full hover:bg-red-200 transition-colors shadow-md text-sm">
+                  Reset Study
+                </button>
+              )
             )}
             {!studyId && (
               <Link href="/claude/evaluation/synthetic-tlx" className="inline-block bg-violet-600 text-white font-bold px-6 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md text-sm">
