@@ -384,6 +384,33 @@ export default function ClaudeEvaluation() {
     return sys.table.filter(r => /\(v\d+\)$/.test(r.name)).length;
   };
 
+  const variantIterations = (sysName: string, variantName: string) => {
+    const sysSnaps = snapshots[sysName] || [];
+    if (sysSnaps.length <= 1) return { scoreChanges: 0, feedbackCount: 0, generations: 0 };
+
+    let scoreChanges = 0;
+    for (let i = 1; i < sysSnaps.length; i++) {
+      const prev = sysSnaps[i - 1].table.find((r: any) => r.name === variantName);
+      const curr = sysSnaps[i].table.find((r: any) => r.name === variantName);
+      if (prev && curr) {
+        const changed = DIM_KEYS.some(k => prev[k] !== curr[k]);
+        if (changed) scoreChanges++;
+      }
+    }
+
+    const feedbackCount = feedbackLog.filter(fb => fb.system === sysName && fb.variant === variantName).length;
+
+    let generations = 0;
+    const baseMatch = variantName.match(/^(.+?)(?:\s*\(v\d+\))?$/);
+    const baseName = baseMatch ? baseMatch[1] : variantName;
+    const sys = evals.find(e => e.name === sysName);
+    if (sys) {
+      generations = sys.table.filter(r => r.name !== baseName && r.name.startsWith(baseName + ' (v')).length;
+    }
+
+    return { scoreChanges, feedbackCount, generations };
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-8 font-sans">
       <div className="max-w-6xl mx-auto">
@@ -595,6 +622,7 @@ export default function ClaudeEvaluation() {
                           <th className="p-3">Variation</th>
                           {DIM_LABELS.map(l => <th key={l} className="p-3 text-center">{l}</th>)}
                           <th className="p-3 text-center bg-gray-200">Total</th>
+                          <th className="p-3 text-center text-xs text-gray-500">Iterations</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y">
@@ -638,6 +666,38 @@ export default function ClaudeEvaluation() {
                               );
                             })}
                             <td className="p-3 text-center bg-gray-100">{row.tot}</td>
+                            {(() => {
+                              const vi = variantIterations(sys.name, row.name);
+                              const total = vi.scoreChanges + vi.feedbackCount + vi.generations;
+                              return (
+                                <td className="p-3 text-center">
+                                  {total > 0 ? (
+                                    <div className="flex flex-col items-center gap-0.5">
+                                      <span className="text-sm font-bold text-gray-800">{total}</span>
+                                      <div className="flex gap-1">
+                                        {vi.scoreChanges > 0 && (
+                                          <span className="text-[10px] bg-violet-100 text-violet-700 px-1 rounded" title={`${vi.scoreChanges} score change${vi.scoreChanges !== 1 ? 's' : ''}`}>
+                                            {vi.scoreChanges}S
+                                          </span>
+                                        )}
+                                        {vi.feedbackCount > 0 && (
+                                          <span className="text-[10px] bg-amber-100 text-amber-700 px-1 rounded" title={`${vi.feedbackCount} feedback correction${vi.feedbackCount !== 1 ? 's' : ''}`}>
+                                            {vi.feedbackCount}F
+                                          </span>
+                                        )}
+                                        {vi.generations > 0 && (
+                                          <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1 rounded" title={`${vi.generations} generated version${vi.generations !== 1 ? 's' : ''}`}>
+                                            {vi.generations}G
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <span className="text-xs text-gray-300">—</span>
+                                  )}
+                                </td>
+                              );
+                            })()}
                           </tr>
                         ))}
                       </tbody>
