@@ -196,7 +196,6 @@ RULES:
 
       const variants = analysis.variants.map((v: any) => ({
         ...v,
-        generatedRoute: v.name === analysis.variants[0]?.name ? `/api/generated/${originalSlug}` : undefined,
       }));
       const explanations = analysis.variants.map((v: any) => ({ name: v.name, text: v.explanation }));
 
