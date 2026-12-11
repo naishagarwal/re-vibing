@@ -346,12 +346,13 @@ export async function deleteGeneratedPagesForSystem(systemName: string, keepOrig
       }
     }
   } else {
-    for (const [slug, page] of memStore.entries()) {
-      if (page.system !== systemName) continue;
-      if (keepOriginal && page.variant === 'Original') continue;
-      memStore.delete(slug);
-      deleted.push(slug);
-    }
+    const slugsToDelete: string[] = [];
+    memStore.forEach((page, slug) => {
+      if (page.system !== systemName) return;
+      if (keepOriginal && page.variant === 'Original') return;
+      slugsToDelete.push(slug);
+    });
+    slugsToDelete.forEach(slug => { memStore.delete(slug); deleted.push(slug); });
   }
   return deleted;
 }
