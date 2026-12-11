@@ -26,6 +26,27 @@ function getRedis(): Redis | null {
 const memStore = new Map<string, GeneratedPage>();
 const memFeedback = new Map<string, any[]>();
 const memEvents = new Map<string, any[]>();
+const memSnapshots = new Map<string, ScoreSnapshot[]>();
+
+export type VariantScore = {
+  name: string;
+  eff: number;
+  pre: number;
+  cog: number;
+  vis: number;
+  exp: number;
+  tot: number;
+  bold?: boolean;
+};
+
+export type ScoreSnapshot = {
+  version: number;
+  timestamp: string;
+  trigger: 'initial' | 'feedback' | 're-evaluate' | 'optimize-apply' | 'generate-apply';
+  label: string;
+  table: VariantScore[];
+  explanations: { name: string; text: string }[];
+};
 
 export async function setPage(slug: string, page: GeneratedPage): Promise<void> {
   const redis = getRedis();
@@ -170,4 +191,46 @@ export async function getAllSystems(): Promise<string[]> {
   memFeedback.forEach((_, k) => keys.push(k));
   memEvents.forEach((_, k) => { if (!keys.includes(k)) keys.push(k); });
   return keys.sort();
+}
+
+// --- Score snapshots: versioned history of evaluation tables ---
+
+export async function addSnapshot(system: string, snapshot: ScoreSnapshot): Promise<void> {
+  const redis = getRedis();
+  if (redis) {
+    await redis.rpush(`snapshots:${system}`, JSON.stringify(snapshot));
+  } else {
+    if (!memSnapshots.has(system)) memSnapshots.set(system, []);
+    memSnapshots.get(system)!.push(snapshot);
+  }
+}
+
+export async function getSnapshots(system: string): Promise<ScoreSnapshot[]> {
+  const redis = getRedis();
+  if (redis) {
+    const raw = await redis.lrange<string>(`snapshots:${system}`, 0, -1);
+    return (raw || []).map(r => typeof r === 'string' ? JSON.parse(r) : r as unknown as ScoreSnapshot);
+  }
+  return memSnapshots.get(system) || [];
+}
+
+export async function getLatestSnapshot(system: string): Promise<ScoreSnapshot | null> {
+  const snapshots = await getSnapshots(system);
+  return snapshots.length > 0 ? snapshots[snapshots.length - 1] : null;
+}
+
+export async function getAllSnapshots(): Promise<Record<string, ScoreSnapshot[]>> {
+  const result: Record<string, ScoreSnapshot[]> = {};
+  const redis = getRedis();
+  if (redis) {
+    const keys = await redis.keys('snapshots:*');
+    for (const key of keys) {
+      const system = key.replace('snapshots:', '');
+      const raw = await redis.lrange<string>(key, 0, -1);
+      result[system] = (raw || []).map(r => typeof r === 'string' ? JSON.parse(r) : r as unknown as ScoreSnapshot);
+    }
+  } else {
+    memSnapshots.forEach((snaps, system) => { result[system] = snaps; });
+  }
+  return result;
 }

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, prefer-const */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { setPage, allPages, allPagesDetailed, addFeedback, getFeedback, addEvent, getSystemLog, getAllSystems } from '../generated-store';
+import { setPage, allPages, allPagesDetailed, addFeedback, getFeedback, addEvent, getSystemLog, getAllSystems, addSnapshot, getSnapshots, getAllSnapshots, type ScoreSnapshot } from '../generated-store';
 
 function slugify(system: string, name: string, iteration: number): string {
   const base = system.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -19,16 +19,17 @@ export async function GET(req: Request) {
   }
 
   if (system) {
-    const log = await getSystemLog(system);
-    return NextResponse.json(log);
+    const [log, snapshots] = await Promise.all([getSystemLog(system), getSnapshots(system)]);
+    return NextResponse.json({ ...log, snapshots });
   }
 
-  const [feedback, generated, generatedVariants] = await Promise.all([
+  const [feedback, generated, generatedVariants, snapshots] = await Promise.all([
     getFeedback(),
     allPages(),
     allPagesDetailed(),
+    getAllSnapshots(),
   ]);
-  return NextResponse.json({ feedback, generated, generatedVariants });
+  return NextResponse.json({ feedback, generated, generatedVariants, snapshots });
 }
 
 export async function POST(req: Request) {
@@ -305,6 +306,20 @@ HTML TEMPLATE TO FOLLOW:
         sourceVariant: variant,
         improvement,
       });
+    }
+
+    if (action === 'save-snapshot') {
+      const { system, trigger, label, table, explanations, version } = body;
+      const snapshot: ScoreSnapshot = {
+        version: version || 1,
+        timestamp: new Date().toISOString(),
+        trigger: trigger || 'initial',
+        label: label || `Version ${version || 1}`,
+        table,
+        explanations,
+      };
+      await addSnapshot(system, snapshot);
+      return NextResponse.json({ ok: true, version: snapshot.version });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

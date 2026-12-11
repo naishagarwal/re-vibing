@@ -111,15 +111,58 @@ export default function ClaudeEvaluation() {
   const [generatedRoutes, setGeneratedRoutes] = useState<Record<string, string>>({});
   const [generating, setGenerating] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const [snapshots, setSnapshots] = useState<Record<string, any[]>>({});
+  const [viewingVersion, setViewingVersion] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    fetch('/api/eval-feedback').then(r => r.json()).then(d => setFeedbackLog(d.feedback || []));
+    fetch('/api/eval-feedback').then(r => r.json()).then(d => {
+      setFeedbackLog(d.feedback || []);
+      const snaps = d.snapshots || {};
+      setSnapshots(snaps);
+      setEvals(prev => prev.map(sys => {
+        const sysSnaps = snaps[sys.name];
+        if (sysSnaps && sysSnaps.length > 0) {
+          const latest = sysSnaps[sysSnaps.length - 1];
+          setViewingVersion(v => ({ ...v, [sys.name]: sysSnaps.length - 1 }));
+          return { ...sys, table: latest.table, explanations: latest.explanations };
+        }
+        // Save initial snapshot if none exists
+        fetch('/api/eval-feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'save-snapshot', system: sys.name,
+            version: 1, trigger: 'initial', label: 'Initial scores',
+            table: sys.table, explanations: sys.explanations,
+          }),
+        });
+        setSnapshots(prev => ({
+          ...prev,
+          [sys.name]: [{ version: 1, timestamp: new Date().toISOString(), trigger: 'initial', label: 'Initial scores', table: sys.table, explanations: sys.explanations }],
+        }));
+        setViewingVersion(v => ({ ...v, [sys.name]: 0 }));
+        return sys;
+      }));
+    });
   }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
   }, []);
+
+  const saveSnapshot = async (sysName: string, trigger: string, label: string, table: Variant[], explanations: { name: string; text: string }[]) => {
+    const sysSnaps = snapshots[sysName] || [];
+    const version = sysSnaps.length + 1;
+    const snapshot = { version, timestamp: new Date().toISOString(), trigger, label, table, explanations };
+    await fetch('/api/eval-feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'save-snapshot', system: sysName, ...snapshot }),
+    });
+    setSnapshots(prev => ({ ...prev, [sysName]: [...(prev[sysName] || []), snapshot] }));
+    setViewingVersion(prev => ({ ...prev, [sysName]: (prev[sysName] ?? -1) + 1 }));
+  };
 
   const hasFeedback = (sys: string, variant: string, dim: string) =>
     feedbackLog.some(fb => fb.system === sys && fb.variant === variant && fb.dimension === dim);
@@ -194,10 +237,12 @@ export default function ClaudeEvaluation() {
     }
   };
 
-  const applyReEval = (sysName: string) => {
+  const applyReEval = async (sysName: string) => {
     const updated = reEvalResults[sysName];
     if (!updated) return;
 
+    let savedTable: Variant[] = [];
+    let savedExplanations: { name: string; text: string }[] = [];
     setEvals(prev => prev.map(sys => {
       if (sys.name !== sysName) return sys;
       const newTable = sys.table.map(row => {
@@ -215,9 +260,12 @@ export default function ClaudeEvaluation() {
         const match = updated.find((u: any) => u.name === ex.name);
         return match ? { ...ex, text: match.explanation } : ex;
       });
+      savedTable = newTable;
+      savedExplanations = newExplanations;
       return { ...sys, table: newTable, explanations: newExplanations };
     }));
     setReEvalResults(prev => { const n = { ...prev }; delete n[sysName]; return n; });
+    await saveSnapshot(sysName, 're-evaluate', 'Re-evaluated scores', savedTable, savedExplanations);
     showToast(`Applied updated scores for ${sysName}`);
   };
 
@@ -299,14 +347,15 @@ export default function ClaudeEvaluation() {
       tot: eff + pre + cog + vis + exp, bold: true,
     };
     const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
+    let savedTable: Variant[] = [];
+    let savedExplanations: { name: string; text: string }[] = [];
     setEvals(prev => prev.map(sys => {
       if (sys.name !== sysName) return sys;
-      return {
-        ...sys,
-        table: [...sys.table, newVariant],
-        explanations: [...sys.explanations, newExplanation],
-      };
+      savedTable = [...sys.table, newVariant];
+      savedExplanations = [...sys.explanations, newExplanation];
+      return { ...sys, table: savedTable, explanations: savedExplanations };
     }));
+    await saveSnapshot(sysName, 'generate-apply', `Generated ${newName}`, savedTable, savedExplanations);
     setGenerating(null);
     showToast(`Generated & applied: ${newName}`);
   };
@@ -423,6 +472,11 @@ export default function ClaudeEvaluation() {
             const hasOptimize = !!optimizeResults[sys.name];
             const isLoading = reEvalLoading === sys.name;
             const isOptimizing = optimizeLoading === sys.name;
+            const sysSnaps = snapshots[sys.name] || [];
+            const currentVersionIdx = viewingVersion[sys.name] ?? (sysSnaps.length - 1);
+            const isViewingHistory = sysSnaps.length > 1 && currentVersionIdx < sysSnaps.length - 1;
+            const displayTable: Variant[] = isViewingHistory ? sysSnaps[currentVersionIdx]?.table || sys.table : sys.table;
+            const displayExplanations: { name: string; text: string }[] = isViewingHistory ? sysSnaps[currentVersionIdx]?.explanations || sys.explanations : sys.explanations;
 
             return (
               <div key={sys.name} className="bg-white rounded-xl shadow-md border overflow-hidden">
@@ -469,6 +523,71 @@ export default function ClaudeEvaluation() {
                     </div>
                   </div>
 
+                  {/* Version slider */}
+                  {sysSnaps.length > 1 && (
+                    <div className="mb-4 p-4 bg-gray-50 rounded-lg border">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm font-bold text-gray-700">Score Evolution</span>
+                        <span className="text-xs text-gray-500">
+                          Version {currentVersionIdx + 1} of {sysSnaps.length}
+                          {isViewingHistory && (
+                            <button onClick={() => setViewingVersion(prev => ({ ...prev, [sys.name]: sysSnaps.length - 1 }))}
+                              className="ml-2 text-violet-600 hover:text-violet-800 font-bold">
+                              Jump to latest →
+                            </button>
+                          )}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={sysSnaps.length - 1}
+                        value={currentVersionIdx}
+                        onChange={e => {
+                          const idx = parseInt(e.target.value);
+                          setViewingVersion(prev => ({ ...prev, [sys.name]: idx }));
+                          if (idx === sysSnaps.length - 1) {
+                            setEvals(prev => prev.map(s => s.name !== sys.name ? s : { ...s, table: sysSnaps[idx].table, explanations: sysSnaps[idx].explanations }));
+                          }
+                        }}
+                        className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-violet-600"
+                      />
+                      <div className="flex justify-between mt-2">
+                        {sysSnaps.map((snap: any, i: number) => (
+                          <button
+                            key={i}
+                            onClick={() => setViewingVersion(prev => ({ ...prev, [sys.name]: i }))}
+                            className={`text-xs px-1 py-0.5 rounded transition-all ${
+                              i === currentVersionIdx
+                                ? 'bg-violet-600 text-white font-bold'
+                                : 'text-gray-500 hover:text-gray-800'
+                            }`}
+                            title={`${snap.label} — ${new Date(snap.timestamp).toLocaleString()}`}
+                          >
+                            v{snap.version}
+                          </button>
+                        ))}
+                      </div>
+                      {sysSnaps[currentVersionIdx] && (
+                        <div className="mt-2 text-xs text-gray-600">
+                          <span className={`inline-block px-2 py-0.5 rounded-full font-medium mr-2 ${
+                            sysSnaps[currentVersionIdx].trigger === 'initial' ? 'bg-gray-200 text-gray-700' :
+                            sysSnaps[currentVersionIdx].trigger === 're-evaluate' ? 'bg-violet-100 text-violet-700' :
+                            'bg-emerald-100 text-emerald-700'
+                          }`}>
+                            {sysSnaps[currentVersionIdx].trigger}
+                          </span>
+                          {sysSnaps[currentVersionIdx].label} — {new Date(sysSnaps[currentVersionIdx].timestamp).toLocaleString()}
+                        </div>
+                      )}
+                      {isViewingHistory && (
+                        <div className="mt-2 text-xs text-amber-600 font-medium">
+                          Viewing historical version. Interactions use the latest scores.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="overflow-x-auto mb-6 border rounded-lg">
                     <table className="w-full text-left">
                       <thead className="bg-gray-100">
@@ -479,7 +598,7 @@ export default function ClaudeEvaluation() {
                         </tr>
                       </thead>
                       <tbody className="divide-y">
-                        {sys.table.map(row => (
+                        {displayTable.map(row => (
                           <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${c.row}` : ''}`}>
                             <td className="p-3">
                               {row.name}
@@ -634,7 +753,7 @@ export default function ClaudeEvaluation() {
 
                   <h3 className="text-lg font-bold text-gray-800 mb-3">Design Decision Analysis</h3>
                   <ul className="space-y-3 mb-8">
-                    {sys.explanations.map(exp => (
+                    {displayExplanations.map(exp => (
                       <li key={exp.name} className="text-gray-700">
                         <span className="font-bold text-gray-900">{exp.name}:</span> {exp.text}
                       </li>
