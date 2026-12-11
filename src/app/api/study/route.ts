@@ -64,9 +64,13 @@ export async function POST(req: Request) {
     const { action } = body;
 
     if (action === 'create') {
-      const { name, paper, problem, systemPrompt } = body;
+      const { name, paper, problem, systemPrompt, paperText } = body;
       const id = slugify(name);
       const client = new Anthropic();
+
+      const paperSection = paperText
+        ? `\n\nEXTRACTED PAPER TEXT (use this as additional context about the system):\n${paperText.slice(0, 60000)}`
+        : '';
 
       // Step 1: Generate description, design decisions, eval dimensions, and variants
       const analysisPrompt = `You are an HCI researcher analyzing a system from a research paper to generate a comprehensive evaluation framework.
@@ -76,7 +80,7 @@ PAPER: ${paper}
 PROBLEM: ${problem}
 
 SYSTEM PROMPT / DESCRIPTION:
-${systemPrompt}
+${systemPrompt}${paperSection}
 
 Based on this system, generate:
 
@@ -154,7 +158,7 @@ DESCRIPTION: ${analysis.description}
 PROBLEM: ${problem}
 
 DESIGN DETAILS FROM THE PAPER:
-${systemPrompt}
+${systemPrompt}${paperSection}
 
 RULES:
 - Output ONLY the complete HTML document — no explanations, no markdown fences

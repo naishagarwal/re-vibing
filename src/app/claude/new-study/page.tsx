@@ -2,8 +2,27 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+
+declare global {
+  interface Window {
+    pdfjsLib: any;
+  }
+}
+
+async function extractPdfText(file: File): Promise<string> {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pages: string[] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const text = content.items.map((item: any) => item.str).join(' ');
+    pages.push(text);
+  }
+  return pages.join('\n\n');
+}
 
 export default function NewStudy() {
   const router = useRouter();
@@ -12,10 +31,40 @@ export default function NewStudy() {
   const [problem, setProblem] = useState('');
   const [systemPrompt, setSystemPrompt] = useState('');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [pdfText, setPdfText] = useState('');
+  const [pdfExtracting, setPdfExtracting] = useState(false);
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !window.pdfjsLib) {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      script.onload = () => {
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+          'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      };
+      document.head.appendChild(script);
+    }
+  }, []);
+
+  const handlePdfSelect = async (file: File) => {
+    setPdfFile(file);
+    setPdfExtracting(true);
+    setError('');
+    try {
+      const text = await extractPdfText(file);
+      setPdfText(text);
+    } catch (e: any) {
+      setError(`Failed to read PDF: ${e.message}`);
+      setPdfFile(null);
+      setPdfText('');
+    } finally {
+      setPdfExtracting(false);
+    }
+  };
 
   const handleCreate = async () => {
     if (!name.trim() || !systemPrompt.trim()) return;
@@ -24,19 +73,17 @@ export default function NewStudy() {
     setStatus('Generating system analysis and interface... This may take 30-60 seconds.');
 
     try {
-      const formData = new FormData();
-      formData.append('action', 'create');
-      formData.append('name', name.trim());
-      formData.append('paper', paper.trim() || 'Unknown');
-      formData.append('problem', problem.trim() || 'Not specified');
-      formData.append('systemPrompt', systemPrompt.trim());
-      if (pdfFile) {
-        formData.append('pdf', pdfFile);
-      }
-
-      const res = await fetch('/api/study/create', {
+      const res = await fetch('/api/study', {
         method: 'POST',
-        body: formData,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          name: name.trim(),
+          paper: paper.trim() || 'Unknown',
+          problem: problem.trim() || 'Not specified',
+          systemPrompt: systemPrompt.trim(),
+          paperText: pdfText || undefined,
+        }),
       });
 
       const text = await res.text();
@@ -129,16 +176,21 @@ export default function NewStudy() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium px-4 py-2 rounded-lg border text-sm transition-colors"
+                disabled={pdfExtracting}
+                className="bg-gray-100 hover:bg-gray-200 text-gray-800 font-medium px-4 py-2 rounded-lg border text-sm transition-colors disabled:opacity-50"
               >
-                {pdfFile ? 'Change PDF' : 'Upload PDF'}
+                {pdfExtracting ? 'Reading PDF...' : pdfFile ? 'Change PDF' : 'Upload PDF'}
               </button>
-              {pdfFile && (
+              {pdfExtracting && (
+                <span className="inline-block w-4 h-4 border-2 border-violet-500 border-t-transparent rounded-full animate-spin" />
+              )}
+              {pdfFile && !pdfExtracting && (
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-green-700 font-medium">{pdfFile.name}</span>
+                  <span className="text-xs text-gray-400">({Math.round(pdfText.length / 1000)}k chars extracted)</span>
                   <button
                     type="button"
-                    onClick={() => { setPdfFile(null); if (fileInputRef.current) fileInputRef.current.value = ''; }}
+                    onClick={() => { setPdfFile(null); setPdfText(''); if (fileInputRef.current) fileInputRef.current.value = ''; }}
                     className="text-xs text-red-500 hover:text-red-700"
                   >
                     Remove
@@ -151,7 +203,7 @@ export default function NewStudy() {
                 accept=".pdf,application/pdf"
                 onChange={e => {
                   const file = e.target.files?.[0];
-                  if (file) setPdfFile(file);
+                  if (file) handlePdfSelect(file);
                 }}
                 className="hidden"
               />
