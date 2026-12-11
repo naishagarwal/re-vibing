@@ -93,7 +93,7 @@ export default function ClaudeHome() {
   }, []);
 
   const getGeneratedForSystem = (systemName: string) =>
-    generatedVariants.filter(g => g.system === systemName);
+    generatedVariants.filter(g => g.system === systemName && g.variant !== 'Original');
 
   return (
     <div className="min-h-screen bg-gray-50 p-8 font-sans">
