@@ -178,6 +178,8 @@ function EvaluationContent() {
   const [snapshots, setSnapshots] = useState<Record<string, any[]>>({});
   const [viewingVersion, setViewingVersion] = useState<Record<string, number>>({});
   const [loaded, setLoaded] = useState(false);
+  const [editingExplanation, setEditingExplanation] = useState<{ sys: string; variant: string } | null>(null);
+  const [editText, setEditText] = useState('');
 
   useEffect(() => {
     const loadData = async () => {
@@ -502,6 +504,63 @@ function EvaluationContent() {
       await generateAndApply(sysName, opt);
     }
     setOptimizeResults(prev => { const n = { ...prev }; delete n[sysName]; return n; });
+  };
+
+  const generateVariantInterface = async (sysName: string, variantName: string) => {
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
+    const variant = sysEval.table.find(r => r.name === variantName);
+    const explanation = sysEval.explanations.find(e => e.name === variantName);
+    if (!variant || !explanation) return;
+
+    setGenerating(variantName);
+    try {
+      const res = await fetch('/api/eval-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate',
+          system: sysName,
+          variant: variantName,
+          improvement: explanation.text,
+          mechanism: `Design variant: ${variantName}. ${explanation.text}`,
+          targetDimensions: sysEval.dimensions.map(d => d.key),
+          predictedScores: variant.scores,
+          iteration: 1,
+          backLink: studyId ? `/claude/evaluation?study=${studyId}` : '/claude/evaluation',
+        }),
+      });
+      const data = await res.json();
+      if (data.route) {
+        setGeneratedRoutes(prev => ({ ...prev, [variantName]: data.route }));
+        setEvals(prev => prev.map(sys => {
+          if (sys.name !== sysName) return sys;
+          return {
+            ...sys,
+            table: sys.table.map(r => r.name === variantName ? { ...r, generatedRoute: data.route } : r),
+          };
+        }));
+        showToast(`Interface generated for ${variantName}`);
+      }
+    } catch (e: any) {
+      showToast(`Generation error: ${e.message}`);
+    } finally {
+      setGenerating(null);
+    }
+  };
+
+  const saveExplanationEdit = (sysName: string, variantName: string, newText: string) => {
+    setEvals(prev => prev.map(sys => {
+      if (sys.name !== sysName) return sys;
+      return {
+        ...sys,
+        explanations: sys.explanations.map(ex =>
+          ex.name === variantName ? { ...ex, text: newText } : ex
+        ),
+      };
+    }));
+    setEditingExplanation(null);
+    showToast(`Updated reasoning for ${variantName}`);
   };
 
   const systemFeedbackCount = (sysName: string) =>
@@ -954,14 +1013,72 @@ function EvaluationContent() {
                     </div>
                   )}
 
-                  <h3 className="text-lg font-bold text-gray-800 mb-3">Design Decision Analysis</h3>
-                  <ul className="space-y-3 mb-8">
-                    {displayExplanations.map(exp => (
-                      <li key={exp.name} className="text-gray-700">
-                        <span className="font-bold text-gray-900">{exp.name}:</span> {exp.text}
-                      </li>
-                    ))}
-                  </ul>
+                  <h3 className="text-lg font-bold text-gray-800 mb-3">Variant Reasoning & Interface Generation</h3>
+                  <div className="space-y-4 mb-8">
+                    {displayExplanations.map(exp => {
+                      const variant = displayTable.find(r => r.name === exp.name);
+                      const hasInterface = !!(variant?.generatedRoute || generatedRoutes[exp.name]);
+                      const isEditing = editingExplanation?.sys === sys.name && editingExplanation?.variant === exp.name;
+                      const isGenerating = generating === exp.name;
+
+                      return (
+                        <div key={exp.name} className="border rounded-lg p-4 bg-gray-50">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2 mb-2">
+                                <span className="font-bold text-gray-900">{exp.name}</span>
+                                {variant?.bold && <span className="text-xs bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded-full font-medium">Strong contender</span>}
+                                {hasInterface && (
+                                  <a href={generatedRoutes[exp.name] || variant?.generatedRoute} target="_blank" rel="noopener noreferrer"
+                                    className="text-xs bg-violet-100 text-violet-700 font-bold px-2 py-0.5 rounded-full hover:bg-violet-200 transition-colors">
+                                    View Interface →
+                                  </a>
+                                )}
+                              </div>
+                              {isEditing ? (
+                                <div>
+                                  <textarea
+                                    value={editText}
+                                    onChange={e => setEditText(e.target.value)}
+                                    className="w-full border rounded-lg p-3 text-sm h-24 focus:ring-2 focus:ring-violet-500 focus:border-transparent mb-2"
+                                  />
+                                  <div className="flex gap-2">
+                                    <button onClick={() => saveExplanationEdit(sys.name, exp.name, editText)}
+                                      className="bg-violet-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-violet-700 transition-colors">
+                                      Save Changes
+                                    </button>
+                                    <button onClick={() => setEditingExplanation(null)}
+                                      className="text-xs text-gray-500 hover:text-gray-800 px-3 py-1.5">
+                                      Cancel
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <p className="text-gray-700 text-sm">{exp.text}</p>
+                              )}
+                            </div>
+                            <div className="flex flex-col gap-2 shrink-0">
+                              {!isEditing && (
+                                <button onClick={() => { setEditingExplanation({ sys: sys.name, variant: exp.name }); setEditText(exp.text); }}
+                                  className="text-xs text-gray-500 hover:text-violet-700 font-medium px-3 py-1.5 border rounded-lg hover:border-violet-300 transition-colors">
+                                  Edit
+                                </button>
+                              )}
+                              {!hasInterface && (
+                                <button onClick={() => generateVariantInterface(sys.name, exp.name)}
+                                  disabled={isGenerating || !!generating}
+                                  className="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-emerald-700 disabled:opacity-50 transition-colors flex items-center gap-1">
+                                  {isGenerating ? (
+                                    <><span className="inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> Generating...</>
+                                  ) : 'Generate Interface'}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
 
                   <div className={`p-6 rounded-lg border ${c.light}`}>
                     <h3 className={`text-lg font-bold mb-2 uppercase tracking-wide ${c.text}`}>
