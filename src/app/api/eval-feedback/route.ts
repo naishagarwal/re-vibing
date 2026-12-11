@@ -245,6 +245,7 @@ RULES:
 - Use Babel standalone for JSX transformation (type="text/babel" on script tags)
 - Use a clean, modern design with Tailwind utility classes
 - Make it look professional and polished
+- CRITICAL: Keep the code CONCISE. Use inline mock data sparingly. Avoid overly long sample texts. The entire HTML must fit within 12,000 tokens. Prioritize working functionality over exhaustive mock content.
 
 HTML TEMPLATE TO FOLLOW:
 <!DOCTYPE html>
