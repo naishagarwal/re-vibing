@@ -409,6 +409,9 @@ function EvaluationContent() {
     const dimDescriptions: Record<string, string> = {};
     sysEval.dimensions.forEach(d => { dimDescriptions[d.key] = d.description; });
 
+    const nonOriginalVariants = sysEval.table.filter(v => !v.name.includes('(Original)'));
+    const nonOriginalExplanations = sysEval.explanations.filter(e => !e.name.includes('(Original)'));
+
     try {
       const res = await fetch('/api/eval-feedback', {
         method: 'POST',
@@ -416,8 +419,8 @@ function EvaluationContent() {
         body: JSON.stringify({
           action: 'optimize',
           system: sysName,
-          variants: sysEval.table,
-          explanations: sysEval.explanations,
+          variants: nonOriginalVariants,
+          explanations: nonOriginalExplanations,
           dimensions: sysEval.dimensions.map(d => d.key),
           dimDescriptions,
           problem: sysEval.problem,
