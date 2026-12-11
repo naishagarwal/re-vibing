@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { saveStudy, getAllStudies, getStudy, updateStudy, clearStudyHistory, setPage, getFeedback, getEvents, getSnapshots, allPagesDetailed, type StudySystem } from '../generated-store';
+import { saveStudy, getAllStudies, getStudy, updateStudy, clearStudyHistory, deleteGeneratedPagesForSystem, setPage, getFeedback, getEvents, getSnapshots, allPagesDetailed, type StudySystem } from '../generated-store';
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '').replace(/^-+/, '');
@@ -280,8 +280,9 @@ RULES:
       });
 
       await clearStudyHistory(study.name);
+      const deletedPages = await deleteGeneratedPagesForSystem(study.name, true);
 
-      return NextResponse.json({ study: updated });
+      return NextResponse.json({ study: updated, deletedPages });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

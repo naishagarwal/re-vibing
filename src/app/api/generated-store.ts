@@ -329,3 +329,29 @@ export async function clearStudyHistory(systemName: string): Promise<void> {
     memSnapshots.delete(systemName);
   }
 }
+
+export async function deleteGeneratedPagesForSystem(systemName: string, keepOriginal: boolean): Promise<string[]> {
+  const deleted: string[] = [];
+  const redis = getRedis();
+  if (redis) {
+    const index = await redis.hgetall<Record<string, string>>(PAGES_KEY);
+    if (index) {
+      for (const [slug, raw] of Object.entries(index)) {
+        const meta: PageMeta = typeof raw === 'string' ? JSON.parse(raw) : raw as unknown as PageMeta;
+        if (meta.system !== systemName) continue;
+        if (keepOriginal && meta.variant === 'Original') continue;
+        await redis.del(PAGE_PREFIX + slug);
+        await redis.hdel(PAGES_KEY, slug);
+        deleted.push(slug);
+      }
+    }
+  } else {
+    for (const [slug, page] of memStore.entries()) {
+      if (page.system !== systemName) continue;
+      if (keepOriginal && page.variant === 'Original') continue;
+      memStore.delete(slug);
+      deleted.push(slug);
+    }
+  }
+  return deleted;
+}
