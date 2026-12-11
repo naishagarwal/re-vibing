@@ -180,6 +180,9 @@ function EvaluationContent() {
   const [loaded, setLoaded] = useState(false);
   const [editingExplanation, setEditingExplanation] = useState<{ sys: string; variant: string } | null>(null);
   const [editText, setEditText] = useState('');
+  const [addingVariant, setAddingVariant] = useState<string | null>(null);
+  const [newVariantName, setNewVariantName] = useState('');
+  const [newVariantReasoning, setNewVariantReasoning] = useState('');
 
   useEffect(() => {
     const loadData = async () => {
@@ -561,6 +564,31 @@ function EvaluationContent() {
     }));
     setEditingExplanation(null);
     showToast(`Updated reasoning for ${variantName}`);
+  };
+
+  const addCustomVariant = async (sysName: string) => {
+    if (!newVariantName.trim() || !newVariantReasoning.trim()) return;
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
+
+    const scores: Record<string, number> = {};
+    sysEval.dimensions.forEach(d => { scores[d.key] = 0; });
+    const newVariant: Variant = { name: newVariantName.trim(), scores, total: 0 };
+    const newExplanation = { name: newVariantName.trim(), text: newVariantReasoning.trim() };
+
+    const updatedTable = [...sysEval.table, newVariant];
+    const updatedExplanations = [...sysEval.explanations, newExplanation];
+
+    setEvals(prev => prev.map(sys => {
+      if (sys.name !== sysName) return sys;
+      return { ...sys, table: updatedTable, explanations: updatedExplanations };
+    }));
+
+    await syncStudyRecord(sysName, updatedTable, updatedExplanations);
+    setAddingVariant(null);
+    setNewVariantName('');
+    setNewVariantReasoning('');
+    showToast(`Added custom variant: ${newVariant.name}`);
   };
 
   const systemFeedbackCount = (sysName: string) =>
@@ -1078,6 +1106,53 @@ function EvaluationContent() {
                         </div>
                       );
                     })}
+
+                    {/* Add custom variant */}
+                    {addingVariant === sys.name ? (
+                      <div className="border-2 border-dashed border-violet-300 rounded-lg p-4 bg-violet-50">
+                        <h4 className="font-bold text-gray-900 mb-3">Add Your Own Variant</h4>
+                        <div className="space-y-3">
+                          <div>
+                            <label className="text-xs font-medium text-gray-600 mb-1 block">Variant Name</label>
+                            <input
+                              type="text"
+                              value={newVariantName}
+                              onChange={e => setNewVariantName(e.target.value)}
+                              placeholder="e.g. Minimal Chat Interface"
+                              className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-violet-500 focus:border-transparent"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-medium text-gray-600 mb-1 block">Design Reasoning</label>
+                            <textarea
+                              value={newVariantReasoning}
+                              onChange={e => setNewVariantReasoning(e.target.value)}
+                              placeholder="Describe how this variant differs from the original and why it might be better..."
+                              className="w-full border rounded-lg p-3 text-sm h-28 focus:ring-2 focus:ring-violet-500 focus:border-transparent"
+                            />
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              onClick={() => addCustomVariant(sys.name)}
+                              disabled={!newVariantName.trim() || !newVariantReasoning.trim()}
+                              className="bg-violet-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-violet-700 disabled:opacity-50 transition-colors">
+                              Add Variant
+                            </button>
+                            <button
+                              onClick={() => { setAddingVariant(null); setNewVariantName(''); setNewVariantReasoning(''); }}
+                              className="text-sm text-gray-500 hover:text-gray-800 px-4 py-2">
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => setAddingVariant(sys.name)}
+                        className="w-full border-2 border-dashed border-gray-300 rounded-lg p-3 text-sm text-gray-500 hover:border-violet-400 hover:text-violet-600 hover:bg-violet-50 transition-colors font-medium">
+                        + Add Your Own Variant
+                      </button>
+                    )}
                   </div>
 
                   <div className={`p-6 rounded-lg border ${c.light}`}>
