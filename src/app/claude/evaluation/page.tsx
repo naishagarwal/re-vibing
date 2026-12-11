@@ -2,31 +2,36 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 
-const DIM_KEYS = ['eff', 'pre', 'cog', 'vis', 'exp'] as const;
-const DIM_LABELS = ['EFF', 'PRE', 'COG', 'VIS', 'EXP'];
-const DIM_FULL: Record<string, string> = {
-  eff: 'efficiency', pre: 'precision', cog: 'cognitive_load',
-  vis: 'visual_unobtrusiveness', exp: 'expressiveness',
-};
-const DIM_DESC: Record<string, string> = {
-  efficiency: 'Speed of interaction and reduction of physical motor steps to accomplish the task.',
-  precision: 'Granularity of control and ability to specify exact outcomes without accidental errors.',
-  cognitive_load: 'Ease of understanding; how little mental effort is required to use the system effectively.',
-  visual_unobtrusiveness: 'Minimization of screen clutter, visual distraction, and content occlusion.',
-  expressiveness: 'Richness and range of intentions the user can communicate through the interface.',
-};
+// --- Types ---
+
+type Dimension = { key: string; label: string; description: string };
 
 type Variant = {
-  name: string; eff: number; pre: number; cog: number; vis: number; exp: number; tot: number; bold?: boolean;
+  name: string;
+  scores: Record<string, number>;
+  total: number;
+  bold?: boolean;
+  generatedRoute?: string;
 };
 
 type SystemEval = {
-  name: string; color: string; paper: string; problem: string;
+  id: string;
+  name: string;
+  color: string;
+  paper: string;
+  problem: string;
+  description?: string;
+  dimensions: Dimension[];
+  designDecisions?: { name: string; description: string }[];
   table: Variant[];
   explanations: { name: string; text: string }[];
-  best: string; bestDesc: string;
+  best: string;
+  bestDesc: string;
+  originalRoute?: string;
+  isStudy?: boolean;
 };
 
 type FeedbackEntry = {
@@ -35,71 +40,130 @@ type FeedbackEntry = {
   timestamp: string;
 };
 
+// --- Built-in systems ---
+
+const BUILTIN_DIMS: Dimension[] = [
+  { key: 'efficiency', label: 'EFF', description: 'Speed of interaction and reduction of physical motor steps to accomplish the task.' },
+  { key: 'precision', label: 'PRE', description: 'Granularity of control and ability to specify exact outcomes without accidental errors.' },
+  { key: 'cognitive_load', label: 'COG', description: 'Ease of understanding; how little mental effort is required to use the system effectively.' },
+  { key: 'visual_unobtrusiveness', label: 'VIS', description: 'Minimization of screen clutter, visual distraction, and content occlusion.' },
+  { key: 'expressiveness', label: 'EXP', description: 'Richness and range of intentions the user can communicate through the interface.' },
+];
+
+function mkV(name: string, scores: number[], bold?: boolean): Variant {
+  const keys = BUILTIN_DIMS.map(d => d.key);
+  const s: Record<string, number> = {};
+  keys.forEach((k, i) => { s[k] = scores[i]; });
+  return { name, scores: s, total: scores.reduce((a, b) => a + b, 0), bold };
+}
+
 const INITIAL_EVALS: SystemEval[] = [
   {
-    name: 'TaleBrush', color: 'green', paper: 'Chung et al., CHI 2022',
+    id: 'talebrush', name: 'TaleBrush', color: 'green', paper: 'Chung et al., CHI 2022',
     problem: 'Guiding AI story generation is hard: existing tools use simple turn-taking or text prompts that lack expressive, fine-grained control over narrative arcs.',
+    dimensions: BUILTIN_DIMS,
     table: [
-      { name: 'Original (Fortune Sketching)', eff: 4, pre: 3, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
-      { name: 'Emotion Palette', eff: 3, pre: 5, cog: 2, vis: 3, exp: 3, tot: 16 },
-      { name: 'Story Beat Cards', eff: 5, pre: 2, cog: 5, vis: 4, exp: 4, tot: 20, bold: true },
-      { name: 'Conversational Arc', eff: 5, pre: 2, cog: 5, vis: 5, exp: 3, tot: 20, bold: true },
+      mkV('Original (Fortune Sketching)', [4, 3, 3, 4, 5], true),
+      mkV('Emotion Palette', [3, 5, 2, 3, 3]),
+      mkV('Story Beat Cards', [5, 2, 5, 4, 4], true),
+      mkV('Conversational Arc', [5, 2, 5, 5, 3], true),
     ],
     explanations: [
       { name: 'Original (Fortune Sketching)', text: 'The line sketching interaction directly maps spatial intuition to narrative structure. Drawing speed encodes variance tolerance. The visual canvas doubles as both input and output, minimizing context switching. However, it requires a degree of drawing skill and comfort with abstract 2D representations.' },
       { name: 'Emotion Palette', text: 'Provides the most precise, multi-dimensional emotional control (Joy, Tension, Sadness, Mystery independently per beat). But setting 20 slider values for a 5-sentence story is tedious (Low EFF) and the cognitive overhead of reasoning about 4 dimensions simultaneously is high (Low COG).' },
-      { name: 'Story Beat Cards', text: 'Blazingly fast: click 4-6 cards and generate. Narrative archetypes (Crisis, Triumph, Betrayal) are universally understood, requiring zero abstract thinking. But the fixed card vocabulary limits precision—you can say "Crisis" but not "mild setback" (Low PRE).' },
-      { name: 'Conversational Arc', text: 'The most natural input: "start happy, face a crisis, then triumph." Zero learning curve, works in any language. But the AI must interpret ambiguous language, so you lose direct spatial control over the fortune curve (Low PRE). Visual feedback only appears after generation.' },
+      { name: 'Story Beat Cards', text: 'Blazingly fast: click 4-6 cards and generate. Narrative archetypes (Crisis, Triumph, Betrayal) are universally understood, requiring zero abstract thinking. But the fixed card vocabulary limits precision (Low PRE).' },
+      { name: 'Conversational Arc', text: 'The most natural input: "start happy, face a crisis, then triumph." Zero learning curve, works in any language. But the AI must interpret ambiguous language, so you lose direct spatial control (Low PRE).' },
     ],
     best: 'Story Beat Cards & Conversational Arc (tied)',
-    bestDesc: 'For rapid story prototyping, Story Beat Cards wins on pure speed and learnability—narrative archetypes map perfectly to how writers think about plot structure. Conversational Arc ties by being the most accessible and natural input method. The Original Fortune Sketching remains best for writers who want fine-grained spatial control over the arc shape, making it ideal for iterative refinement. The Emotion Palette is the specialist tool—powerful for complex multi-emotional stories but too slow for quick exploration.',
+    bestDesc: 'For rapid story prototyping, Story Beat Cards wins on pure speed and learnability. Conversational Arc ties by being the most accessible and natural input method.',
   },
   {
-    name: 'BubbleCursor', color: 'red', paper: 'Grossman & Balakrishnan, CHI 2005',
+    id: 'bubblecursor', name: 'BubbleCursor', color: 'red', paper: 'Grossman & Balakrishnan, CHI 2005',
     problem: "Fitts's Law dictates that small, distant targets are slow to select. How can we improve target acquisition without changing the targets themselves?",
+    dimensions: BUILTIN_DIMS,
     table: [
-      { name: 'Original (Dynamic Bubble)', eff: 5, pre: 5, cog: 3, vis: 2, exp: 4, tot: 19, bold: true },
-      { name: 'Gravity Wells', eff: 5, pre: 4, cog: 5, vis: 5, exp: 5, tot: 24, bold: true },
-      { name: 'Directional Cone', eff: 4, pre: 4, cog: 3, vis: 3, exp: 3, tot: 17 },
-      { name: 'Proximity Glow', eff: 3, pre: 3, cog: 4, vis: 2, exp: 4, tot: 16 },
+      mkV('Original (Dynamic Bubble)', [5, 5, 3, 2, 4], true),
+      mkV('Gravity Wells', [5, 4, 5, 5, 5], true),
+      mkV('Directional Cone', [4, 4, 3, 3, 3]),
+      mkV('Proximity Glow', [3, 3, 4, 2, 4]),
     ],
     explanations: [
-      { name: 'Original (Dynamic Bubble)', text: 'The paper\'s approach: a circular cursor dynamically resizes based on Voronoi-like space partitioning to always capture exactly one target. Mathematically optimal (always maximizes effective width W). But the constantly morphing cursor is visually distracting (Low VIS) and can be initially confusing (Med COG). Performance is accurately modeled by Fitts\' Law using effective width.' },
-      { name: 'Gravity Wells', text: 'Instead of the cursor expanding, nearby targets are magnetically pulled toward the cursor. Achieves the same Fitts\' Law benefit (reducing effective distance A) while keeping the cursor completely standard—visually invisible and cognitively effortless (Max VIS, Max COG). The tradeoff: targets shifting position can be disorienting in very dense layouts.' },
-      { name: 'Directional Cone', text: 'A 60° cone extends in the direction of cursor movement, biasing selection toward targets along the movement path. Leverages trajectory prediction to reduce perpendicular false selections. But it requires motion to activate (useless when stationary) and the visible cone adds moderate visual clutter.' },
-      { name: 'Proximity Glow', text: 'Targets grow and glow based on proximity—a distributed visual heat map rather than a cursor modification. Provides natural affordance feedback but in dense areas, multiple targets expand simultaneously, creating visual clutter. The lack of cursor modification means the technique is entirely passive—no motor benefit.' },
+      { name: 'Original (Dynamic Bubble)', text: 'A circular cursor dynamically resizes based on Voronoi-like space partitioning. Mathematically optimal but visually distracting (Low VIS).' },
+      { name: 'Gravity Wells', text: 'Nearby targets are magnetically pulled toward the cursor. Visually invisible and cognitively effortless (Max VIS, Max COG).' },
+      { name: 'Directional Cone', text: 'A 60° cone extends in the direction of cursor movement. Requires motion to activate and adds moderate visual clutter.' },
+      { name: 'Proximity Glow', text: 'Targets grow and glow based on proximity. Provides natural feedback but no motor benefit.' },
     ],
     best: 'Gravity Wells',
-    bestDesc: 'Gravity Wells achieves the core insight of the original BubbleCursor—enlarging targets\' effective activation areas—but through the inverse mechanism: moving targets rather than moving the cursor boundary. This yields a visually clean, cognitively invisible interaction that feels "magical" to users. The original Dynamic Bubble remains the mathematically purest approach and is best when precision is paramount. The Directional Cone is a niche tool for trajectory-biased selection. Proximity Glow is the most informative but least actionable variant.',
+    bestDesc: 'Gravity Wells achieves the core insight through the inverse mechanism: moving targets rather than moving the cursor boundary.',
   },
   {
-    name: 'VideoDiff', color: 'blue', paper: 'Huh et al., CHI 2025',
-    problem: 'Video editing is time-consuming and subjective. AI can generate edit suggestions, but comparing multiple alternatives is cognitively expensive—how do you help creators explore the space of possible edits efficiently?',
+    id: 'videodiff', name: 'VideoDiff', color: 'blue', paper: 'Huh et al., CHI 2025',
+    problem: 'Video editing is time-consuming and subjective. AI can generate edit suggestions, but comparing multiple alternatives is cognitively expensive.',
+    dimensions: BUILTIN_DIMS,
     table: [
-      { name: 'Original (Staged Pipeline)', eff: 3, pre: 4, cog: 3, vis: 4, exp: 5, tot: 19, bold: true },
-      { name: 'Storyboard Grid', eff: 4, pre: 3, cog: 4, vis: 5, exp: 3, tot: 19 },
-      { name: 'Diff Heatmap', eff: 5, pre: 2, cog: 5, vis: 3, exp: 2, tot: 17 },
-      { name: 'Conversational Refinement', eff: 3, pre: 5, cog: 4, vis: 4, exp: 5, tot: 21, bold: true },
+      mkV('Original (Staged Pipeline)', [3, 4, 3, 4, 5], true),
+      mkV('Storyboard Grid', [4, 3, 4, 5, 3]),
+      mkV('Diff Heatmap', [5, 2, 5, 3, 2]),
+      mkV('Conversational Refinement', [3, 5, 4, 4, 5], true),
     ],
     explanations: [
-      { name: 'Original (Staged Pipeline)', text: 'Faithfully implements the paper\'s core design: source-anchored sections, dual timeline + transcript views, sort/pin controls. The staged pipeline (rough cut → B-roll → text) keeps each decision type isolated, reducing cognitive load per stage. But the full workflow is multi-step and the linear layout makes cross-alternative comparison require scrolling (Low EFF).' },
-      { name: 'Storyboard Grid', text: 'Replaces the linear timeline with a spatial card grid. Each section becomes a visual card with icons for edit actions, leveraging spatial memory for quick pattern recognition (High VIS, High COG). But loses temporal ordering emphasis and requires tab-switching to compare alternatives (Low EXP, Low PRE).' },
-      { name: 'Diff Heatmap', text: 'The fastest comparison tool: a sections × alternatives matrix with color-coded cells lets users spot agreement vs. divergence instantly (Max EFF, Max COG). The consensus column immediately highlights interesting editorial decisions. But shows minimal per-cell detail and doesn\'t support refinement (Low PRE, Low EXP).' },
-      { name: 'Conversational Refinement', text: 'Replaces browse-and-select with iterative dialogue. Users describe their vision in natural language and refine through conversation, with version history and revert. The most precise and expressive: users can say exactly what they want (Max PRE, Max EXP). But loses the ability to compare multiple alternatives simultaneously, and each iteration requires an API call (Low EFF).' },
+      { name: 'Original (Staged Pipeline)', text: 'Source-anchored sections, dual timeline + transcript views. The staged pipeline keeps each decision type isolated but requires scrolling (Low EFF).' },
+      { name: 'Storyboard Grid', text: 'Spatial card grid leveraging spatial memory for quick pattern recognition (High VIS, High COG). But loses temporal ordering.' },
+      { name: 'Diff Heatmap', text: 'Sections x alternatives matrix with color-coded cells. Fastest comparison but minimal detail (Low PRE, Low EXP).' },
+      { name: 'Conversational Refinement', text: 'Iterative dialogue for editing. Most precise and expressive but loses multi-alternative comparison (Low EFF).' },
     ],
     best: 'Conversational Refinement',
-    bestDesc: 'Conversational Refinement scores highest by turning the editing process into a natural dialogue that matches how creators actually think ("make it shorter," "add visuals to the middle"). While it sacrifices the original\'s multi-alternative comparison, it offers the most precise control and the richest expressiveness. The Original Staged Pipeline ties on total score and remains best for systematic exploration of a decision space. The Storyboard Grid is the best balance of quick visual scanning. The Diff Heatmap is the specialist tool for rapid cross-alternative comparison.',
+    bestDesc: 'Turns the editing process into a natural dialogue that matches how creators actually think.',
   },
 ];
 
+// --- Helpers ---
+
+const COLOR_CLASSES: Record<string, { bg: string; light: string; text: string; row: string }> = {
+  green: { bg: 'bg-green-600', light: 'bg-green-50 border-green-200', text: 'text-green-800', row: 'bg-green-50 text-green-900' },
+  blue: { bg: 'bg-indigo-600', light: 'bg-indigo-50 border-indigo-200', text: 'text-indigo-800', row: 'bg-indigo-50 text-indigo-900' },
+  red: { bg: 'bg-red-600', light: 'bg-red-50 border-red-200', text: 'text-red-800', row: 'bg-red-50 text-red-900' },
+  purple: { bg: 'bg-purple-600', light: 'bg-purple-50 border-purple-200', text: 'text-purple-800', row: 'bg-purple-50 text-purple-900' },
+  orange: { bg: 'bg-orange-600', light: 'bg-orange-50 border-orange-200', text: 'text-orange-800', row: 'bg-orange-50 text-orange-900' },
+  teal: { bg: 'bg-teal-600', light: 'bg-teal-50 border-teal-200', text: 'text-teal-800', row: 'bg-teal-50 text-teal-900' },
+};
+
 function colorClasses(color: string) {
-  if (color === 'green') return { bg: 'bg-green-600', light: 'bg-green-50 border-green-200', text: 'text-green-800', row: 'bg-green-50 text-green-900' };
-  if (color === 'blue') return { bg: 'bg-indigo-600', light: 'bg-indigo-50 border-indigo-200', text: 'text-indigo-800', row: 'bg-indigo-50 text-indigo-900' };
-  return { bg: 'bg-red-600', light: 'bg-red-50 border-red-200', text: 'text-red-800', row: 'bg-red-50 text-red-900' };
+  return COLOR_CLASSES[color] || COLOR_CLASSES.red;
 }
 
-export default function ClaudeEvaluation() {
-  const [evals, setEvals] = useState<SystemEval[]>(INITIAL_EVALS);
+function studyToSystemEval(study: any): SystemEval {
+  return {
+    id: study.id,
+    name: study.name,
+    color: study.color,
+    paper: study.paper,
+    problem: study.problem,
+    description: study.description,
+    dimensions: study.dimensions,
+    designDecisions: study.designDecisions,
+    table: study.variants.map((v: any) => ({
+      name: v.name,
+      scores: v.scores,
+      total: v.total,
+      bold: v.bold,
+      generatedRoute: v.generatedRoute,
+    })),
+    explanations: study.explanations,
+    best: study.best,
+    bestDesc: study.bestDesc,
+    originalRoute: study.originalRoute,
+    isStudy: true,
+  };
+}
+
+// --- Main component ---
+
+function EvaluationContent() {
+  const searchParams = useSearchParams();
+  const studyId = searchParams.get('study');
+
+  const [evals, setEvals] = useState<SystemEval[]>([]);
   const [feedbackLog, setFeedbackLog] = useState<FeedbackEntry[]>([]);
   const [activeCell, setActiveCell] = useState<{ sys: string; variant: string; dim: string } | null>(null);
   const [feedbackScore, setFeedbackScore] = useState(3);
@@ -113,12 +177,31 @@ export default function ClaudeEvaluation() {
   const [toast, setToast] = useState('');
   const [snapshots, setSnapshots] = useState<Record<string, any[]>>({});
   const [viewingVersion, setViewingVersion] = useState<Record<string, number>>({});
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    fetch('/api/eval-feedback').then(r => r.json()).then(d => {
-      setFeedbackLog(d.feedback || []);
-      const snaps = d.snapshots || {};
+    const loadData = async () => {
+      let systems: SystemEval[] = [];
+
+      if (studyId) {
+        const studyRes = await fetch(`/api/study?id=${studyId}`);
+        const studyData = await studyRes.json();
+        if (studyData.study) {
+          systems = [studyToSystemEval(studyData.study)];
+        }
+      } else {
+        systems = INITIAL_EVALS;
+      }
+
+      setEvals(systems);
+
+      const fbRes = await fetch('/api/eval-feedback');
+      const fbData = await fbRes.json();
+      setFeedbackLog(fbData.feedback || []);
+
+      const snaps = fbData.snapshots || {};
       setSnapshots(snaps);
+
       setEvals(prev => prev.map(sys => {
         const sysSnaps = snaps[sys.name];
         if (sysSnaps && sysSnaps.length > 0) {
@@ -126,7 +209,6 @@ export default function ClaudeEvaluation() {
           setViewingVersion(v => ({ ...v, [sys.name]: sysSnaps.length - 1 }));
           return { ...sys, table: latest.table, explanations: latest.explanations };
         }
-        // Save initial snapshot if none exists
         fetch('/api/eval-feedback', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -143,13 +225,35 @@ export default function ClaudeEvaluation() {
         setViewingVersion(v => ({ ...v, [sys.name]: 0 }));
         return sys;
       }));
-    });
-  }, []);
+
+      setLoaded(true);
+    };
+
+    loadData();
+  }, [studyId]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(''), 3000);
   }, []);
+
+  const syncStudyRecord = async (sysName: string, table: Variant[], explanations: { name: string; text: string }[]) => {
+    if (!studyId) return;
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval?.isStudy) return;
+    await fetch('/api/study', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update-variants',
+        id: studyId,
+        variants: table,
+        explanations,
+        best: sysEval.best,
+        bestDesc: sysEval.bestDesc,
+      }),
+    });
+  };
 
   const saveSnapshot = async (sysName: string, trigger: string, label: string, table: Variant[], explanations: { name: string; text: string }[]) => {
     const sysSnaps = snapshots[sysName] || [];
@@ -162,6 +266,25 @@ export default function ClaudeEvaluation() {
     });
     setSnapshots(prev => ({ ...prev, [sysName]: [...(prev[sysName] || []), snapshot] }));
     setViewingVersion(prev => ({ ...prev, [sysName]: (prev[sysName] ?? -1) + 1 }));
+    await syncStudyRecord(sysName, table, explanations);
+  };
+
+  const exportStudyData = async (sysName: string) => {
+    if (!studyId) return;
+    try {
+      const res = await fetch(`/api/study?id=${studyId}&export=true`);
+      const data = await res.json();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `study-${studyId}-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported study data for ${sysName}`);
+    } catch (e: any) {
+      showToast(`Export error: ${e.message}`);
+    }
   };
 
   const hasFeedback = (sys: string, variant: string, dim: string) =>
@@ -173,8 +296,7 @@ export default function ClaudeEvaluation() {
     const v = sysEval?.table.find(r => r.name === activeCell.variant);
     if (!v) return;
 
-    const dimKey = activeCell.dim as keyof typeof v;
-    const agentScore = v[dimKey] as number;
+    const agentScore = v.scores[activeCell.dim] || 0;
 
     const res = await fetch('/api/eval-feedback', {
       method: 'POST',
@@ -183,7 +305,7 @@ export default function ClaudeEvaluation() {
         action: 'feedback',
         system: activeCell.sys,
         variant: activeCell.variant,
-        dimension: DIM_FULL[activeCell.dim],
+        dimension: activeCell.dim,
         agentScore,
         humanScore: feedbackScore,
         reason: feedbackReason,
@@ -193,11 +315,12 @@ export default function ClaudeEvaluation() {
     if (res.ok) {
       setFeedbackLog(prev => [...prev, {
         system: activeCell.sys, variant: activeCell.variant,
-        dimension: DIM_FULL[activeCell.dim], agentScore,
+        dimension: activeCell.dim, agentScore,
         humanScore: feedbackScore, reason: feedbackReason,
         timestamp: new Date().toISOString(),
       }]);
-      showToast(`Feedback saved: ${activeCell.variant} ${DIM_LABELS[DIM_KEYS.indexOf(activeCell.dim as any)]} ${agentScore}→${feedbackScore}`);
+      const dimLabel = sysEval?.dimensions.find(d => d.key === activeCell.dim)?.label || activeCell.dim;
+      showToast(`Feedback saved: ${activeCell.variant} ${dimLabel} ${agentScore}→${feedbackScore}`);
       setActiveCell(null);
       setFeedbackReason('');
     }
@@ -208,6 +331,9 @@ export default function ClaudeEvaluation() {
     if (!sysEval) return;
     setReEvalLoading(sysName);
 
+    const dimDescriptions: Record<string, string> = {};
+    sysEval.dimensions.forEach(d => { dimDescriptions[d.key] = d.description; });
+
     try {
       const res = await fetch('/api/eval-feedback', {
         method: 'POST',
@@ -217,8 +343,8 @@ export default function ClaudeEvaluation() {
           system: sysName,
           variants: sysEval.table,
           explanations: sysEval.explanations,
-          dimensions: Object.values(DIM_FULL),
-          dimDescriptions: DIM_DESC,
+          dimensions: sysEval.dimensions.map(d => d.key),
+          dimDescriptions,
           problem: sysEval.problem,
           feedback: feedbackLog,
         }),
@@ -240,6 +366,8 @@ export default function ClaudeEvaluation() {
   const applyReEval = async (sysName: string) => {
     const updated = reEvalResults[sysName];
     if (!updated) return;
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
 
     let savedTable: Variant[] = [];
     let savedExplanations: { name: string; text: string }[] = [];
@@ -248,13 +376,12 @@ export default function ClaudeEvaluation() {
       const newTable = sys.table.map(row => {
         const match = updated.find((u: any) => u.name === row.name);
         if (!match) return row;
-        const scores = match.scores;
-        const eff = scores.efficiency ?? row.eff;
-        const pre = scores.precision ?? row.pre;
-        const cog = scores.cognitive_load ?? row.cog;
-        const vis = scores.visual_unobtrusiveness ?? row.vis;
-        const exp = scores.expressiveness ?? row.exp;
-        return { ...row, eff, pre, cog, vis, exp, tot: eff + pre + cog + vis + exp };
+        const newScores: Record<string, number> = { ...row.scores };
+        sys.dimensions.forEach(d => {
+          if (match.scores[d.key] !== undefined) newScores[d.key] = match.scores[d.key];
+        });
+        const total = Object.values(newScores).reduce((a, b) => a + b, 0);
+        return { ...row, scores: newScores, total };
       });
       const newExplanations = sys.explanations.map(ex => {
         const match = updated.find((u: any) => u.name === ex.name);
@@ -274,6 +401,9 @@ export default function ClaudeEvaluation() {
     if (!sysEval) return;
     setOptimizeLoading(sysName);
 
+    const dimDescriptions: Record<string, string> = {};
+    sysEval.dimensions.forEach(d => { dimDescriptions[d.key] = d.description; });
+
     try {
       const res = await fetch('/api/eval-feedback', {
         method: 'POST',
@@ -283,8 +413,8 @@ export default function ClaudeEvaluation() {
           system: sysName,
           variants: sysEval.table,
           explanations: sysEval.explanations,
-          dimensions: Object.values(DIM_FULL),
-          dimDescriptions: DIM_DESC,
+          dimensions: sysEval.dimensions.map(d => d.key),
+          dimDescriptions,
           problem: sysEval.problem,
           feedback: feedbackLog,
         }),
@@ -301,6 +431,12 @@ export default function ClaudeEvaluation() {
     } finally {
       setOptimizeLoading(null);
     }
+  };
+
+  const getVariantVersion = (table: Variant[], baseName: string) => {
+    let v = 2;
+    while (table.some(r => r.name === `${baseName} (v${v})`)) v++;
+    return v;
   };
 
   const generateAndApply = async (sysName: string, opt: any) => {
@@ -326,7 +462,7 @@ export default function ClaudeEvaluation() {
           targetDimensions: opt.targetDimensions,
           predictedScores: opt.predictedScores,
           iteration: version,
-          backLink: '/claude/evaluation',
+          backLink: studyId ? `/claude/evaluation?study=${studyId}` : '/claude/evaluation',
         }),
       });
       const data = await res.json();
@@ -337,14 +473,13 @@ export default function ClaudeEvaluation() {
       showToast(`Generation error: ${e.message}`);
     }
 
-    const eff = opt.predictedScores?.efficiency ?? existing.eff;
-    const pre = opt.predictedScores?.precision ?? existing.pre;
-    const cog = opt.predictedScores?.cognitive_load ?? existing.cog;
-    const vis = opt.predictedScores?.visual_unobtrusiveness ?? existing.vis;
-    const exp = opt.predictedScores?.expressiveness ?? existing.exp;
+    const newScores: Record<string, number> = {};
+    sysEval.dimensions.forEach(d => {
+      newScores[d.key] = opt.predictedScores?.[d.key] ?? existing.scores[d.key] ?? 0;
+    });
     const newVariant: Variant = {
-      name: newName, eff, pre, cog, vis, exp,
-      tot: eff + pre + cog + vis + exp, bold: true,
+      name: newName, scores: newScores,
+      total: Object.values(newScores).reduce((a, b) => a + b, 0), bold: true,
     };
     const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
     let savedTable: Variant[] = [];
@@ -369,22 +504,10 @@ export default function ClaudeEvaluation() {
     setOptimizeResults(prev => { const n = { ...prev }; delete n[sysName]; return n; });
   };
 
-  const getVariantVersion = (table: Variant[], baseName: string) => {
-    let v = 2;
-    while (table.some(r => r.name === `${baseName} (v${v})`)) v++;
-    return v;
-  };
-
   const systemFeedbackCount = (sysName: string) =>
     feedbackLog.filter(fb => fb.system === sysName).length;
 
-  const iterationCount = (sysName: string) => {
-    const sys = evals.find(e => e.name === sysName);
-    if (!sys) return 0;
-    return sys.table.filter(r => /\(v\d+\)$/.test(r.name)).length;
-  };
-
-  const variantIterations = (sysName: string, variantName: string) => {
+  const variantIterations = (sysName: string, variantName: string, dims: Dimension[]) => {
     const sysSnaps = snapshots[sysName] || [];
     if (sysSnaps.length <= 1) return { scoreChanges: 0, feedbackCount: 0, generations: 0 };
 
@@ -393,7 +516,7 @@ export default function ClaudeEvaluation() {
       const prev = sysSnaps[i - 1].table.find((r: any) => r.name === variantName);
       const curr = sysSnaps[i].table.find((r: any) => r.name === variantName);
       if (prev && curr) {
-        const changed = DIM_KEYS.some(k => prev[k] !== curr[k]);
+        const changed = dims.some(d => (prev.scores?.[d.key] ?? prev[d.key]) !== (curr.scores?.[d.key] ?? curr[d.key]));
         if (changed) scoreChanges++;
       }
     }
@@ -411,77 +534,93 @@ export default function ClaudeEvaluation() {
     return { scoreChanges, feedbackCount, generations };
   };
 
+  if (!loaded) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <span className="inline-block w-8 h-8 border-4 border-violet-600 border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-gray-600">Loading evaluation...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 p-8 font-sans">
       <div className="max-w-6xl mx-auto">
         <header className="mb-12">
           <Link href="/claude" className="text-violet-600 hover:underline font-bold mb-4 inline-block">← Back to Claude Prototypes</Link>
-          <h1 className="text-4xl font-extrabold text-gray-900 mb-4">Claude Evaluation: Rubric & Rankings</h1>
-          <p className="text-xl text-gray-600 mb-4">Detailed analysis of each re-vibed system and its design decision variants.</p>
+          <h1 className="text-4xl font-extrabold text-gray-900 mb-4">
+            {studyId ? `${evals[0]?.name || 'Study'} Evaluation` : 'Claude Evaluation: Rubric & Rankings'}
+          </h1>
+          <p className="text-xl text-gray-600 mb-4">
+            {studyId ? `Evaluating design decisions and variations for ${evals[0]?.name || 'this system'}.` : 'Detailed analysis of each re-vibed system and its design decision variants.'}
+          </p>
           <p className="text-sm text-gray-500 mb-8">
             <strong>Evaluation loop:</strong> Review scores → Give feedback (click cells) → Re-evaluate → Optimize → Generate new interfaces → Test & evaluate → Repeat
           </p>
 
-          <div className="flex gap-3 mb-6">
-            <Link href="/claude/evaluation/synthetic-tlx" className="inline-block bg-violet-600 text-white font-bold px-6 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md text-sm">
-              View Synthetic TLX Workload Analysis (TaleBrush) →
-            </Link>
-          </div>
-
-          <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-            <h2 className="text-xl font-bold mb-4">Evaluation Rubric (Scored 1-5, higher is better)</h2>
-            <ul className="list-disc pl-5 space-y-2 text-gray-700">
-              <li><strong>Efficiency (EFF):</strong> {DIM_DESC.efficiency}</li>
-              <li><strong>Precision (PRE):</strong> {DIM_DESC.precision}</li>
-              <li><strong>Cognitive Load (COG):</strong> {DIM_DESC.cognitive_load}</li>
-              <li><strong>Visual Unobtrusiveness (VIS):</strong> {DIM_DESC.visual_unobtrusiveness}</li>
-              <li><strong>Expressiveness (EXP):</strong> {DIM_DESC.expressiveness}</li>
-            </ul>
+          <div className="flex gap-3 mb-6 flex-wrap">
+            {studyId && (
+              <button onClick={() => exportStudyData(evals[0]?.name || '')}
+                className="inline-block bg-gray-800 text-white font-bold px-6 py-3 rounded-full hover:bg-gray-900 transition-colors shadow-md text-sm">
+                Export Study Data (JSON)
+              </button>
+            )}
+            {!studyId && (
+              <Link href="/claude/evaluation/synthetic-tlx" className="inline-block bg-violet-600 text-white font-bold px-6 py-3 rounded-full hover:bg-violet-700 transition-colors shadow-md text-sm">
+                View Synthetic TLX Workload Analysis (TaleBrush) →
+              </Link>
+            )}
           </div>
         </header>
 
         {/* Feedback panel */}
-        {activeCell && (
-          <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4" onClick={() => setActiveCell(null)}>
-            <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
-              <h3 className="text-lg font-bold text-gray-900 mb-1">Score Feedback</h3>
-              <p className="text-sm text-gray-500 mb-4">
-                {activeCell.sys} → {activeCell.variant} → <strong>{DIM_LABELS[DIM_KEYS.indexOf(activeCell.dim as any)]}</strong>
-              </p>
+        {activeCell && (() => {
+          const sysEval = evals.find(e => e.name === activeCell.sys);
+          const dimInfo = sysEval?.dimensions.find(d => d.key === activeCell.dim);
+          return (
+            <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4" onClick={() => setActiveCell(null)}>
+              <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+                <h3 className="text-lg font-bold text-gray-900 mb-1">Score Feedback</h3>
+                <p className="text-sm text-gray-500 mb-4">
+                  {activeCell.sys} → {activeCell.variant} → <strong>{dimInfo?.label || activeCell.dim}</strong>
+                </p>
 
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Your score (1-5)</label>
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Your score (1-5)</label>
+                  <div className="flex gap-2">
+                    {[1, 2, 3, 4, 5].map(n => (
+                      <button key={n} onClick={() => setFeedbackScore(n)}
+                        className={`w-10 h-10 rounded-lg font-bold text-lg transition-all ${feedbackScore === n ? 'bg-violet-600 text-white scale-110 shadow-md' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="mb-4">
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Why do you disagree?</label>
+                  <textarea value={feedbackReason} onChange={e => setFeedbackReason(e.target.value)}
+                    className="w-full border rounded-lg p-3 text-sm h-24 focus:ring-2 focus:ring-violet-500 focus:border-transparent"
+                    placeholder="e.g. The agent underestimates precision because..." />
+                </div>
+
                 <div className="flex gap-2">
-                  {[1, 2, 3, 4, 5].map(n => (
-                    <button key={n} onClick={() => setFeedbackScore(n)}
-                      className={`w-10 h-10 rounded-lg font-bold text-lg transition-all ${feedbackScore === n ? 'bg-violet-600 text-white scale-110 shadow-md' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
-                      {n}
-                    </button>
-                  ))}
+                  <button onClick={submitFeedback}
+                    disabled={!feedbackReason.trim()}
+                    className="flex-1 bg-violet-600 text-white font-bold py-2 rounded-lg hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                    Submit Feedback
+                  </button>
+                  <button onClick={() => setActiveCell(null)}
+                    className="px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors">
+                    Cancel
+                  </button>
                 </div>
               </div>
-
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Why do you disagree?</label>
-                <textarea value={feedbackReason} onChange={e => setFeedbackReason(e.target.value)}
-                  className="w-full border rounded-lg p-3 text-sm h-24 focus:ring-2 focus:ring-violet-500 focus:border-transparent"
-                  placeholder="e.g. The agent underestimates precision because..." />
-              </div>
-
-              <div className="flex gap-2">
-                <button onClick={submitFeedback}
-                  disabled={!feedbackReason.trim()}
-                  className="flex-1 bg-violet-600 text-white font-bold py-2 rounded-lg hover:bg-violet-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
-                  Submit Feedback
-                </button>
-                <button onClick={() => setActiveCell(null)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-900 transition-colors">
-                  Cancel
-                </button>
-              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Toast */}
         {toast && (
@@ -494,7 +633,6 @@ export default function ClaudeEvaluation() {
           {evals.map(sys => {
             const c = colorClasses(sys.color);
             const fbCount = systemFeedbackCount(sys.name);
-            const iters = iterationCount(sys.name);
             const hasReEval = !!reEvalResults[sys.name];
             const hasOptimize = !!optimizeResults[sys.name];
             const isLoading = reEvalLoading === sys.name;
@@ -511,17 +649,51 @@ export default function ClaudeEvaluation() {
                   <h2 className="text-3xl font-bold">{sys.name}</h2>
                   <p className="opacity-90 mt-1 text-sm">Paper: {sys.paper}</p>
                   <p className="opacity-90 mt-2"><strong>The Problem:</strong> {sys.problem}</p>
+                  {sys.originalRoute && (
+                    <a href={sys.originalRoute} target="_blank" rel="noopener noreferrer"
+                      className="inline-block mt-3 bg-white/20 hover:bg-white/30 text-white font-bold px-4 py-2 rounded-lg text-sm transition-colors">
+                      View Original Interface →
+                    </a>
+                  )}
                 </div>
 
                 <div className="p-6">
+                  {/* System description for study systems */}
+                  {sys.description && (
+                    <div className="mb-6 p-4 bg-gray-50 rounded-lg border">
+                      <h3 className="text-sm font-bold text-gray-700 mb-1">System Description</h3>
+                      <p className="text-gray-700">{sys.description}</p>
+                    </div>
+                  )}
+
+                  {/* Design decisions for study systems */}
+                  {sys.designDecisions && sys.designDecisions.length > 0 && (
+                    <div className="mb-6 p-4 bg-violet-50 rounded-lg border border-violet-200">
+                      <h3 className="text-sm font-bold text-violet-800 mb-2">Design Decisions</h3>
+                      <ul className="space-y-2">
+                        {sys.designDecisions.map((dd, i) => (
+                          <li key={i} className="text-sm text-gray-700">
+                            <span className="font-bold text-violet-900">{dd.name}:</span> {dd.description}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Evaluation rubric */}
+                  <div className="mb-6 p-4 bg-white rounded-lg border">
+                    <h3 className="text-sm font-bold text-gray-700 mb-2">Evaluation Dimensions (scored 1-5, higher is better)</h3>
+                    <ul className="list-disc pl-5 space-y-1 text-sm text-gray-700">
+                      {sys.dimensions.map(d => (
+                        <li key={d.key}><strong>{d.label}:</strong> {d.description}</li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {/* Action buttons */}
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-xl font-bold text-gray-800">Variant Rankings</h3>
-                    <div className="flex items-center gap-3">
-                      {iters > 0 && (
-                        <span className="text-xs bg-emerald-100 text-emerald-700 font-bold px-2 py-1 rounded-full">
-                          {iters} iteration{iters !== 1 ? 's' : ''}
-                        </span>
-                      )}
+                    <div className="flex items-center gap-3 flex-wrap">
                       {fbCount > 0 && (
                         <span className="text-sm text-violet-600 font-medium">
                           {fbCount} correction{fbCount !== 1 ? 's' : ''}
@@ -542,7 +714,6 @@ export default function ClaudeEvaluation() {
                       </button>
                       <button onClick={() => triggerOptimize(sys.name)}
                         disabled={isOptimizing}
-                        title="Ask Claude to propose design improvements that optimize for higher scores"
                         className="bg-emerald-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-emerald-700 disabled:opacity-60 transition-colors shadow-sm flex items-center gap-2">
                         {isOptimizing && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                         {isOptimizing ? 'Optimizing...' : 'Optimize Variants'}
@@ -565,11 +736,7 @@ export default function ClaudeEvaluation() {
                           )}
                         </span>
                       </div>
-                      <input
-                        type="range"
-                        min={0}
-                        max={sysSnaps.length - 1}
-                        value={currentVersionIdx}
+                      <input type="range" min={0} max={sysSnaps.length - 1} value={currentVersionIdx}
                         onChange={e => {
                           const idx = parseInt(e.target.value);
                           setViewingVersion(prev => ({ ...prev, [sys.name]: idx }));
@@ -581,16 +748,10 @@ export default function ClaudeEvaluation() {
                       />
                       <div className="flex justify-between mt-2">
                         {sysSnaps.map((snap: any, i: number) => (
-                          <button
-                            key={i}
+                          <button key={i}
                             onClick={() => setViewingVersion(prev => ({ ...prev, [sys.name]: i }))}
-                            className={`text-xs px-1 py-0.5 rounded transition-all ${
-                              i === currentVersionIdx
-                                ? 'bg-violet-600 text-white font-bold'
-                                : 'text-gray-500 hover:text-gray-800'
-                            }`}
-                            title={`${snap.label} — ${new Date(snap.timestamp).toLocaleString()}`}
-                          >
+                            className={`text-xs px-1 py-0.5 rounded transition-all ${i === currentVersionIdx ? 'bg-violet-600 text-white font-bold' : 'text-gray-500 hover:text-gray-800'}`}
+                            title={`${snap.label} — ${new Date(snap.timestamp).toLocaleString()}`}>
                             v{snap.version}
                           </button>
                         ))}
@@ -615,12 +776,13 @@ export default function ClaudeEvaluation() {
                     </div>
                   )}
 
+                  {/* Score table */}
                   <div className="overflow-x-auto mb-6 border rounded-lg">
                     <table className="w-full text-left">
                       <thead className="bg-gray-100">
                         <tr>
                           <th className="p-3">Variation</th>
-                          {DIM_LABELS.map(l => <th key={l} className="p-3 text-center">{l}</th>)}
+                          {sys.dimensions.map(d => <th key={d.key} className="p-3 text-center" title={d.description}>{d.label}</th>)}
                           <th className="p-3 text-center bg-gray-200">Total</th>
                           <th className="p-3 text-center text-xs text-gray-500">Iterations</th>
                         </tr>
@@ -630,8 +792,8 @@ export default function ClaudeEvaluation() {
                           <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${c.row}` : ''}`}>
                             <td className="p-3">
                               {row.name}
-                              {generatedRoutes[row.name] && (
-                                <a href={generatedRoutes[row.name]} target="_blank" rel="noopener noreferrer"
+                              {(generatedRoutes[row.name] || row.generatedRoute) && (
+                                <a href={generatedRoutes[row.name] || row.generatedRoute} target="_blank" rel="noopener noreferrer"
                                   className="ml-2 inline-block text-xs bg-violet-100 text-violet-700 font-bold px-2 py-0.5 rounded-full hover:bg-violet-200 transition-colors">
                                   View →
                                 </a>
@@ -643,31 +805,31 @@ export default function ClaudeEvaluation() {
                                 </span>
                               )}
                             </td>
-                            {DIM_KEYS.map((dim) => {
-                              const score = row[dim];
-                              const hasFb = hasFeedback(sys.name, row.name, DIM_FULL[dim]);
-                              const isActive = activeCell?.sys === sys.name && activeCell?.variant === row.name && activeCell?.dim === dim;
+                            {sys.dimensions.map(d => {
+                              const score = row.scores?.[d.key] ?? 0;
+                              const hasFb = hasFeedback(sys.name, row.name, d.key);
+                              const isActive = activeCell?.sys === sys.name && activeCell?.variant === row.name && activeCell?.dim === d.key;
                               return (
-                                <td key={dim} className="p-3 text-center">
+                                <td key={d.key} className="p-3 text-center">
                                   <button
                                     onClick={() => {
-                                      setActiveCell({ sys: sys.name, variant: row.name, dim });
+                                      setActiveCell({ sys: sys.name, variant: row.name, dim: d.key });
                                       setFeedbackScore(score);
                                       setFeedbackReason('');
                                     }}
                                     className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all text-sm font-semibold
                                       ${isActive ? 'ring-2 ring-violet-500 bg-violet-50' : 'hover:bg-violet-50 hover:ring-1 hover:ring-violet-300'}
                                       ${hasFb ? 'ring-2 ring-amber-400' : ''}`}
-                                    title={hasFb ? 'Has feedback — click to add more' : 'Click to give feedback on this score'}>
+                                    title={hasFb ? 'Has feedback — click to add more' : `Click to give feedback on ${d.label}`}>
                                     {score}
                                     {hasFb && <span className="absolute -top-1 -right-1 w-2 h-2 bg-amber-400 rounded-full" />}
                                   </button>
                                 </td>
                               );
                             })}
-                            <td className="p-3 text-center bg-gray-100">{row.tot}</td>
+                            <td className="p-3 text-center bg-gray-100">{row.total}</td>
                             {(() => {
-                              const vi = variantIterations(sys.name, row.name);
+                              const vi = variantIterations(sys.name, row.name, sys.dimensions);
                               const total = vi.scoreChanges + vi.feedbackCount + vi.generations;
                               return (
                                 <td className="p-3 text-center">
@@ -675,26 +837,12 @@ export default function ClaudeEvaluation() {
                                     <div className="flex flex-col items-center gap-0.5">
                                       <span className="text-sm font-bold text-gray-800">{total}</span>
                                       <div className="flex gap-1">
-                                        {vi.scoreChanges > 0 && (
-                                          <span className="text-[10px] bg-violet-100 text-violet-700 px-1 rounded" title={`${vi.scoreChanges} score change${vi.scoreChanges !== 1 ? 's' : ''}`}>
-                                            {vi.scoreChanges}S
-                                          </span>
-                                        )}
-                                        {vi.feedbackCount > 0 && (
-                                          <span className="text-[10px] bg-amber-100 text-amber-700 px-1 rounded" title={`${vi.feedbackCount} feedback correction${vi.feedbackCount !== 1 ? 's' : ''}`}>
-                                            {vi.feedbackCount}F
-                                          </span>
-                                        )}
-                                        {vi.generations > 0 && (
-                                          <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1 rounded" title={`${vi.generations} generated version${vi.generations !== 1 ? 's' : ''}`}>
-                                            {vi.generations}G
-                                          </span>
-                                        )}
+                                        {vi.scoreChanges > 0 && <span className="text-[10px] bg-violet-100 text-violet-700 px-1 rounded" title={`${vi.scoreChanges} score change(s)`}>{vi.scoreChanges}S</span>}
+                                        {vi.feedbackCount > 0 && <span className="text-[10px] bg-amber-100 text-amber-700 px-1 rounded" title={`${vi.feedbackCount} feedback(s)`}>{vi.feedbackCount}F</span>}
+                                        {vi.generations > 0 && <span className="text-[10px] bg-emerald-100 text-emerald-700 px-1 rounded" title={`${vi.generations} generation(s)`}>{vi.generations}G</span>}
                                       </div>
                                     </div>
-                                  ) : (
-                                    <span className="text-xs text-gray-300">—</span>
-                                  )}
+                                  ) : <span className="text-xs text-gray-300">—</span>}
                                 </td>
                               );
                             })()}
@@ -712,23 +860,19 @@ export default function ClaudeEvaluation() {
                         {reEvalResults[sys.name].map((u: any) => {
                           const old = sys.table.find(r => r.name === u.name);
                           if (!old) return null;
-                          const changed = DIM_KEYS.some(k => {
-                            const fullK = DIM_FULL[k];
-                            return u.scores[fullK] !== undefined && u.scores[fullK] !== old[k];
-                          });
+                          const changed = sys.dimensions.some(d => u.scores[d.key] !== undefined && u.scores[d.key] !== (old.scores?.[d.key] ?? 0));
                           return (
                             <div key={u.name} className={`text-sm ${changed ? '' : 'opacity-60'}`}>
                               <span className="font-bold">{u.name}:</span>{' '}
                               {changed ? (
                                 <span>
-                                  {DIM_KEYS.map((k, i) => {
-                                    const fullK = DIM_FULL[k];
-                                    const oldVal = old[k];
-                                    const newVal = u.scores[fullK] ?? oldVal;
+                                  {sys.dimensions.map(d => {
+                                    const oldVal = old.scores?.[d.key] ?? 0;
+                                    const newVal = u.scores[d.key] ?? oldVal;
                                     if (newVal === oldVal) return null;
                                     return (
-                                      <span key={k} className="inline-block mr-3">
-                                        <span className="text-gray-500">{DIM_LABELS[i]}</span>{' '}
+                                      <span key={d.key} className="inline-block mr-3">
+                                        <span className="text-gray-500">{d.label}</span>{' '}
                                         <span className="line-through text-red-500">{oldVal}</span>{' '}
                                         <span className="text-green-700 font-bold">{newVal}</span>
                                       </span>
@@ -762,18 +906,18 @@ export default function ClaudeEvaluation() {
                             className="text-sm text-emerald-600 hover:text-emerald-800 px-2 py-1.5">Dismiss</button>
                         </div>
                       </div>
-                      <p className="text-xs text-emerald-700 mb-4">Each improvement generates a working interface and adds it as a new variant. View the generated interface, test it, give feedback, and optimize again.</p>
+                      <p className="text-xs text-emerald-700 mb-4">Each improvement generates a working interface and adds it as a new variant. View, test, give feedback, and optimize again.</p>
                       <div className="space-y-5">
                         {optimizeResults[sys.name].map((opt: any) => {
                           const old = sys.table.find(r => r.name === opt.name);
-                          const delta = old ? opt.predictedTotal - old.tot : 0;
+                          const delta = old ? opt.predictedTotal - old.total : 0;
                           return (
                             <div key={opt.name} className="bg-white rounded-lg p-4 border border-emerald-200">
                               <div className="flex items-center justify-between mb-2">
                                 <span className="font-bold text-gray-900">{opt.name}</span>
                                 <div className="flex items-center gap-2">
                                   <span className={`text-sm font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-green-100 text-green-700' : delta === 0 ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700'}`}>
-                                    {old?.tot ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
+                                    {old?.total ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
                                   </span>
                                   <button onClick={() => { generateAndApply(sys.name, opt); setOptimizeResults(prev => { const n = { ...prev, [sys.name]: prev[sys.name].filter((o: any) => o.name !== opt.name) }; if (n[sys.name].length === 0) delete n[sys.name]; return n; }); }}
                                     disabled={!!generating}
@@ -789,15 +933,14 @@ export default function ClaudeEvaluation() {
                                 <span className="text-gray-500">|</span>
                                 <span className="text-gray-600">Tradeoff: {opt.tradeoff}</span>
                               </div>
-                              <div className="flex gap-3 text-xs">
-                                {DIM_KEYS.map((k, i) => {
-                                  const fullK = DIM_FULL[k];
-                                  const oldVal = old ? old[k] : 0;
-                                  const newVal = opt.predictedScores?.[fullK] ?? oldVal;
+                              <div className="flex gap-3 text-xs flex-wrap">
+                                {sys.dimensions.map(d => {
+                                  const oldVal = old ? (old.scores?.[d.key] ?? 0) : 0;
+                                  const newVal = opt.predictedScores?.[d.key] ?? oldVal;
                                   const changed = newVal !== oldVal;
                                   return (
-                                    <span key={k} className={changed ? 'font-bold' : 'text-gray-400'}>
-                                      {DIM_LABELS[i]}: {changed ? (
+                                    <span key={d.key} className={changed ? 'font-bold' : 'text-gray-400'}>
+                                      {d.label}: {changed ? (
                                         <><span className="line-through text-red-400">{oldVal}</span> <span className="text-green-700">{newVal}</span></>
                                       ) : oldVal}
                                     </span>
@@ -834,5 +977,17 @@ export default function ClaudeEvaluation() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ClaudeEvaluation() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <span className="inline-block w-8 h-8 border-4 border-violet-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    }>
+      <EvaluationContent />
+    </Suspense>
   );
 }

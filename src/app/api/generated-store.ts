@@ -23,27 +23,57 @@ function getRedis(): Redis | null {
   return null;
 }
 
+export type StudyDimension = {
+  key: string;
+  label: string;
+  description: string;
+};
+
+export type StudyVariant = {
+  name: string;
+  scores: Record<string, number>;
+  total: number;
+  bold?: boolean;
+  generatedRoute?: string;
+};
+
+export type StudySystem = {
+  id: string;
+  name: string;
+  paper: string;
+  problem: string;
+  description: string;
+  systemPrompt: string;
+  color: string;
+  dimensions: StudyDimension[];
+  designDecisions: { name: string; description: string }[];
+  variants: StudyVariant[];
+  explanations: { name: string; text: string }[];
+  best: string;
+  bestDesc: string;
+  originalRoute?: string;
+  createdAt: string;
+};
+
 // In-memory fallback for local dev without Redis
 const memStore = new Map<string, GeneratedPage>();
 const memFeedback = new Map<string, any[]>();
 const memEvents = new Map<string, any[]>();
 const memSnapshots = new Map<string, ScoreSnapshot[]>();
+const memStudies = new Map<string, StudySystem>();
 
 export type VariantScore = {
   name: string;
-  eff: number;
-  pre: number;
-  cog: number;
-  vis: number;
-  exp: number;
-  tot: number;
+  scores: Record<string, number>;
+  total: number;
   bold?: boolean;
+  generatedRoute?: string;
 };
 
 export type ScoreSnapshot = {
   version: number;
   timestamp: string;
-  trigger: 'initial' | 'feedback' | 're-evaluate' | 'optimize-apply' | 'generate-apply';
+  trigger: string;
   label: string;
   table: VariantScore[];
   explanations: { name: string; text: string }[];
@@ -234,4 +264,49 @@ export async function getAllSnapshots(): Promise<Record<string, ScoreSnapshot[]>
     memSnapshots.forEach((snaps, system) => { result[system] = snaps; });
   }
   return result;
+}
+
+// --- Study systems: custom systems created for user studies ---
+
+const STUDIES_KEY = 'study-systems';
+
+export async function saveStudy(study: StudySystem): Promise<void> {
+  const redis = getRedis();
+  if (redis) {
+    await redis.hset(STUDIES_KEY, { [study.id]: JSON.stringify(study) });
+  } else {
+    memStudies.set(study.id, study);
+  }
+}
+
+export async function getStudy(id: string): Promise<StudySystem | null> {
+  const redis = getRedis();
+  if (redis) {
+    const raw = await redis.hget<string>(STUDIES_KEY, id);
+    if (!raw) return null;
+    return typeof raw === 'string' ? JSON.parse(raw) : raw as unknown as StudySystem;
+  }
+  return memStudies.get(id) || null;
+}
+
+export async function getAllStudies(): Promise<StudySystem[]> {
+  const redis = getRedis();
+  if (redis) {
+    const all = await redis.hgetall<Record<string, string>>(STUDIES_KEY);
+    if (!all) return [];
+    return Object.values(all).map(raw =>
+      typeof raw === 'string' ? JSON.parse(raw) : raw as unknown as StudySystem
+    );
+  }
+  const items: StudySystem[] = [];
+  memStudies.forEach(s => items.push(s));
+  return items;
+}
+
+export async function updateStudy(id: string, updates: Partial<StudySystem>): Promise<StudySystem | null> {
+  const existing = await getStudy(id);
+  if (!existing) return null;
+  const updated = { ...existing, ...updates };
+  await saveStudy(updated);
+  return updated;
 }

@@ -76,10 +76,7 @@ You may keep your original score if you have strong justification, but explain y
       const currentScores = JSON.stringify(
         variants.map((v: any, i: number) => ({
           name: v.name,
-          scores: Object.fromEntries(dimensions.map((d: string, j: number) => {
-            const keys = ['eff', 'pre', 'cog', 'vis', 'exp'];
-            return [d, v[keys[j]]];
-          })),
+          scores: v.scores || Object.fromEntries(dimensions.map((d: string) => [d, v[d] || 0])),
           explanation: explanations[i]?.text || '',
         })),
         null, 2
@@ -151,10 +148,7 @@ Respond with ONLY a JSON array:
       const currentData = JSON.stringify(
         variants.map((v: any, i: number) => ({
           name: v.name,
-          scores: Object.fromEntries(dimensions.map((d: string, j: number) => {
-            const keys = ['eff', 'pre', 'cog', 'vis', 'exp'];
-            return [d, v[keys[j]]];
-          })),
+          scores: v.scores || Object.fromEntries(dimensions.map((d: string) => [d, v[d] || 0])),
           explanation: explanations[i]?.text || '',
         })),
         null, 2

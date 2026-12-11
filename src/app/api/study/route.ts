@@ -1,0 +1,224 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { NextResponse } from 'next/server';
+import Anthropic from '@anthropic-ai/sdk';
+import { saveStudy, getAllStudies, getStudy, updateStudy, setPage, getFeedback, getEvents, getSnapshots, allPagesDetailed, type StudySystem } from '../generated-store';
+
+function slugify(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+$/, '').replace(/^-+/, '');
+}
+
+const COLORS = ['green', 'red', 'blue', 'purple', 'orange', 'teal'];
+
+export async function GET(req: Request) {
+  const { searchParams } = new URL(req.url);
+  const id = searchParams.get('id');
+
+  if (id) {
+    const study = await getStudy(id);
+    if (!study) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+
+    if (searchParams.get('export') === 'true') {
+      const [feedback, events, snapshots, generatedPages] = await Promise.all([
+        getFeedback(study.name),
+        getEvents(study.name),
+        getSnapshots(study.name),
+        allPagesDetailed(),
+      ]);
+      const studyPages = generatedPages.filter(p => p.system === study.name);
+
+      return NextResponse.json({
+        exportedAt: new Date().toISOString(),
+        study,
+        feedback,
+        events,
+        snapshots,
+        generatedPages: studyPages,
+        summary: {
+          totalFeedback: feedback.length,
+          totalEvents: events.length,
+          totalSnapshots: snapshots.length,
+          totalGeneratedPages: studyPages.length,
+          dimensionKeys: study.dimensions.map((d: any) => d.key),
+          variantNames: study.variants.map((v: any) => v.name),
+          scoreEvolution: snapshots.map((s: any) => ({
+            version: s.version,
+            trigger: s.trigger,
+            label: s.label,
+            timestamp: s.timestamp,
+            variantTotals: (s.table || []).map((v: any) => ({ name: v.name, total: v.total })),
+          })),
+        },
+      });
+    }
+
+    return NextResponse.json({ study });
+  }
+
+  const studies = await getAllStudies();
+  return NextResponse.json({ studies });
+}
+
+export async function POST(req: Request) {
+  try {
+    const body = await req.json();
+    const { action } = body;
+
+    if (action === 'create') {
+      const { name, paper, problem, systemPrompt } = body;
+      const id = slugify(name);
+      const client = new Anthropic();
+
+      // Step 1: Generate description, design decisions, eval dimensions, and variants
+      const analysisPrompt = `You are an HCI researcher analyzing a system from a research paper to generate a comprehensive evaluation framework.
+
+SYSTEM NAME: "${name}"
+PAPER: ${paper}
+PROBLEM: ${problem}
+
+SYSTEM PROMPT / DESCRIPTION:
+${systemPrompt}
+
+Based on this system, generate:
+
+1. A concise description of the system (2-3 sentences capturing what it does and how)
+2. 3-4 key design decisions that define this system's approach (each is a named concept with a description of the design choice made)
+3. 4-5 evaluation dimensions that are most relevant for evaluating THIS specific system (not generic ones - think about what matters for this particular interaction). Each needs a short key (snake_case), a label (3-4 chars uppercase), and a description.
+4. 3-4 alternative variant designs that explore different approaches to the same problem. For each variant: a name, scores on your evaluation dimensions (1-5), whether it's a strong contender (bold), and a 2-3 sentence explanation.
+5. Which variant(s) are best overall, and why.
+
+Respond with ONLY a JSON object:
+{
+  "description": "2-3 sentence description of the system",
+  "designDecisions": [
+    {"name": "Decision Name", "description": "What design choice was made and why"}
+  ],
+  "dimensions": [
+    {"key": "snake_case_key", "label": "LBL", "description": "What this dimension measures"}
+  ],
+  "variants": [
+    {
+      "name": "Variant Name",
+      "scores": {"dimension_key": N, ...},
+      "total": N,
+      "bold": true/false,
+      "explanation": "2-3 sentence explanation"
+    }
+  ],
+  "best": "Best variant name(s)",
+  "bestDesc": "Why this variant is best (2-3 sentences)"
+}`;
+
+      const analysisResponse = await client.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 8192,
+        messages: [{ role: 'user', content: analysisPrompt }],
+      });
+
+      const analysisText = analysisResponse.content
+        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map(b => b.text)
+        .join('');
+
+      const jsonMatch = analysisText.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) {
+        return NextResponse.json({ error: 'Failed to parse analysis', raw: analysisText.slice(0, 500) }, { status: 500 });
+      }
+
+      const analysis = JSON.parse(jsonMatch[0]);
+
+      // Step 2: Generate the original interface
+      const interfacePrompt = `Generate a COMPLETE standalone HTML page that implements an interactive demo of the following HCI system.
+
+SYSTEM: "${name}"
+DESCRIPTION: ${analysis.description}
+PROBLEM: ${problem}
+
+DESIGN DETAILS FROM THE PAPER:
+${systemPrompt}
+
+RULES:
+- Output ONLY the complete HTML document — no explanations, no markdown fences
+- Use React 18 from CDN (unpkg.com/react@18, unpkg.com/react-dom@18, unpkg.com/@babel/standalone)
+- Use Tailwind CSS from CDN (cdn.tailwindcss.com)
+- Include a "← Back" link at the top that goes to "/claude"
+- Title: "${name} — Re-Vibed"
+- Include a subtitle with the paper citation
+- The page must be fully self-contained in one HTML file
+- Implement a WORKING interactive demo of the system — not just a description
+- Use Babel standalone for JSX transformation (type="text/babel" on script tags)
+- Use a clean, modern design with Tailwind utility classes
+- Make it look professional and polished`;
+
+      const interfaceResponse = await client.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 16384,
+        messages: [{ role: 'user', content: interfacePrompt }],
+      });
+
+      let interfaceHtml = interfaceResponse.content
+        .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+        .map(b => b.text)
+        .join('');
+
+      interfaceHtml = interfaceHtml.replace(/^```(?:html)?\n?/m, '').replace(/\n?```\s*$/m, '').trim();
+
+      const originalSlug = `${id}-original`;
+      await setPage(originalSlug, {
+        html: interfaceHtml,
+        system: name,
+        variant: 'Original',
+        improvement: 'Original re-vibed implementation',
+      });
+
+      const study: StudySystem = {
+        id,
+        name,
+        paper,
+        problem,
+        description: analysis.description,
+        systemPrompt,
+        color: COLORS[Math.floor(Math.random() * COLORS.length)],
+        dimensions: analysis.dimensions,
+        designDecisions: analysis.designDecisions,
+        variants: analysis.variants.map((v: any) => ({
+          ...v,
+          generatedRoute: v.name === analysis.variants[0]?.name ? `/api/generated/${originalSlug}` : undefined,
+        })),
+        explanations: analysis.variants.map((v: any) => ({ name: v.name, text: v.explanation })),
+        best: analysis.best,
+        bestDesc: analysis.bestDesc,
+        originalRoute: `/api/generated/${originalSlug}`,
+        createdAt: new Date().toISOString(),
+      };
+
+      await saveStudy(study);
+
+      return NextResponse.json({ study });
+    }
+
+    if (action === 'update-decisions') {
+      const { id, designDecisions } = body;
+      const updated = await updateStudy(id, { designDecisions });
+      if (!updated) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+      return NextResponse.json({ study: updated });
+    }
+
+    if (action === 'update-dimensions') {
+      const { id, dimensions } = body;
+      const updated = await updateStudy(id, { dimensions });
+      if (!updated) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+      return NextResponse.json({ study: updated });
+    }
+
+    if (action === 'update-variants') {
+      const { id, variants, explanations, best, bestDesc } = body;
+      const updated = await updateStudy(id, { variants, explanations, best, bestDesc });
+      if (!updated) return NextResponse.json({ error: 'Study not found' }, { status: 404 });
+      return NextResponse.json({ study: updated });
+    }
+
+    return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
