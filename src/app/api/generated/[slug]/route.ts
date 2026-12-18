@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPage } from '../../generated-store';
+import { getPage, setPage } from '../../generated-store';
 
 export async function GET(
   _req: Request,
@@ -25,4 +25,18 @@ export async function GET(
   return new NextResponse(page.html, {
     headers: { 'Content-Type': 'text/html; charset=utf-8' },
   });
+}
+
+export async function PUT(
+  req: Request,
+  { params }: { params: Promise<{ slug: string }> }
+) {
+  const { slug } = await params;
+  const body = await req.json();
+  const { html, system, variant, improvement } = body;
+  if (!html || !system || !variant) {
+    return NextResponse.json({ error: 'html, system, and variant are required' }, { status: 400 });
+  }
+  await setPage(slug, { html, system, variant, improvement: improvement || '' });
+  return NextResponse.json({ ok: true, slug });
 }

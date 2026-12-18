@@ -227,6 +227,15 @@ RULES:
       return NextResponse.json({ study });
     }
 
+    if (action === 'save') {
+      const study: StudySystem = body.study;
+      if (!study || !study.id || !study.name) {
+        return NextResponse.json({ error: 'study object with id and name is required' }, { status: 400 });
+      }
+      await saveStudy(study);
+      return NextResponse.json({ study });
+    }
+
     if (action === 'update-decisions') {
       const { id, designDecisions } = body;
       const updated = await updateStudy(id, { designDecisions });
