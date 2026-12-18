@@ -1,0 +1,833 @@
+{
+  "exportedAt": "2026-12-18T21:47:54.056Z",
+  "study": {
+    "id": "llmdiverse",
+    "name": "LLMDiverse",
+    "paper": "Ma et al., JCISE 2025",
+    "problem": "LLM-generated design solutions are often less diverse than human-crowdsourced solutions. How can parameter tuning and prompt engineering techniques improve the diversity of LLM-generated design concepts for use as inspirational stimuli?",
+    "description": "LLMDiverse is a web-based research tool that generates and compares design concept diversity between LLM-generated and human-crowdsourced solutions. It enables systematic exploration of prompt engineering techniques and LLM parameter combinations (temperature, top-P) across multiple design problems, measuring diversity via four computational metrics: DPP, nearest generated sample, convex hull volume, and centroid distance.",
+    "systemPrompt": "We are revibing LLMDiverse.\n\nYou will be implementing the LLMDiverse system. This is based on a paper. The paper's content is split into markdown files and images in the 'paper' directory.\nProceed in the following steps:\n(1) Analyze the features of the system and user interface (use the paper content and images)\n(2) Create a new implementation of the system that supports all the described features. Create this as a web app if you can, but you can use an alternative approach if the design calls for it (e.g., a Python backend). You may select alternative libraries or languages for implementation that deviate from those used in the paper.\n(3) When you are done, create a DEVELOPER.md that provides a detailed walkthrough of what a developer needs to know and install to run the system. Also, create a README.md that describes how to launch and use the system.\nAdditional instructions:\n* You may ask questions if something is unclear but provide alternative choices.\n* If you need access to an API key, you can check for an available .env file. If the key does not exist, you can leave instructions in the .env file. Notify me, and I will fill it out.\n* It is ok to use roughly equivalent APIs (e.g., if the API calls for using a OpenAI model and you only have access to Gemini, you can use that)",
+    "color": "blue",
+    "dimensions": [
+      {
+        "key": "efficiency",
+        "label": "EFF",
+        "description": "Speed of interaction and reduction of physical motor steps."
+      },
+      {
+        "key": "precision",
+        "label": "PRE",
+        "description": "Granularity of control and ability to specify exact outcomes."
+      },
+      {
+        "key": "cognitive_load",
+        "label": "COG",
+        "description": "Ease of understanding; how little mental effort is required."
+      },
+      {
+        "key": "visual_unobtrusiveness",
+        "label": "VIS",
+        "description": "Minimization of screen clutter and visual distraction."
+      },
+      {
+        "key": "expressiveness",
+        "label": "EXP",
+        "description": "Richness and range of intentions the user can communicate."
+      },
+      {
+        "key": "diversity_coverage",
+        "label": "DIV",
+        "description": "How well the interface/system exposes and maximizes semantic coverage of the design solution space across topics and methods."
+      },
+      {
+        "key": "metric_comprehensiveness",
+        "label": "MET",
+        "description": "Degree to which multiple complementary diversity metrics are surfaced and interpretable to the user simultaneously."
+      },
+      {
+        "key": "parameter_controllability",
+        "label": "CTL",
+        "description": "Ease with which users can configure and compare LLM parameters (temperature, top-P) and prompt engineering strategies systematically."
+      }
+    ],
+    "designDecisions": [
+      {
+        "name": "Iterative batched generation",
+        "description": "Solutions are generated in batches of 5 and looped 10 times to reach 50 total, conditioning each batch on previously generated solutions to avoid repetition while maintaining context."
+      },
+      {
+        "name": "SentenceBERT embeddings for diversity",
+        "description": "All textual design solutions are converted to 384-dimensional vectors using SentenceBERT to enable semantic similarity and diversity computation in a shared embedding space."
+      },
+      {
+        "name": "Four complementary diversity metrics",
+        "description": "DPP, nearest generated sample, convex hull volume, and centroid distance are used together to holistically assess 'space coverage' from local density, global extent, geometric spread, and central tendency perspectives."
+      },
+      {
+        "name": "Percentage change relative to Human 50 v2 baseline",
+        "description": "All diversity scores are normalized as percentage change relative to a held-out human crowdsourced set of 50 solutions, enabling fair cross-method comparison."
+      },
+      {
+        "name": "Eight prompt engineering variants",
+        "description": "Zero-shot baseline, four adjective modifications (novel, unique, creative, diverse), two expert persona phrases, critique expansion, and few-shot with human examples are all systematically tested."
+      },
+      {
+        "name": "Heatmap visualization of results",
+        "description": "Results are displayed as color-coded heatmaps with design topics on the y-axis and parameter/prompt combinations on the x-axis, surfacing patterns across topics and methods at a glance."
+      },
+      {
+        "name": "Logistic regression semantic analysis",
+        "description": "A post-hoc logistic regression classifier is trained on embeddings to test whether a linear decision boundary can distinguish LLM-generated from human-crowdsourced solutions per design topic."
+      },
+      {
+        "name": "PCA dimensionality reduction for geometric metrics",
+        "description": "Embeddings are reduced to 20 dimensions for centroid distance and 13 dimensions for convex hull volume to overcome computational limitations of high-dimensional geometry."
+      }
+    ],
+    "variants": [],
+    "explanations": [],
+    "best": "Interactive Generation + Live Diversity Panel",
+    "bestDesc": "This variant best serves the paper's dual research questions by letting users directly control prompt engineering methods and LLM parameters, observe generated solutions in real time, and immediately see updated diversity scores across all four metrics\u2014making the system both a research tool and an educational demonstration of LLM diversity limitations.",
+    "originalRoute": "/api/generated/llmdiverse-original",
+    "createdAt": "2026-12-18T18:52:38.804Z",
+    "initialVariants": [
+      {
+        "name": "Heatmap Dashboard (Parameter Sweep View)",
+        "scores": {
+          "efficiency": 7,
+          "precision": 8,
+          "cognitive_load": 5,
+          "visual_unobtrusiveness": 6,
+          "expressiveness": 8,
+          "diversity_coverage": 8,
+          "metric_comprehensiveness": 9,
+          "parameter_controllability": 7
+        },
+        "total": 58,
+        "bold": false,
+        "explanation": "Shows all parameter combinations vs design topics as a heatmap grid per metric. High expressiveness and metric comprehensiveness but moderately high cognitive load due to four simultaneous heatmaps."
+      },
+      {
+        "name": "Interactive Generation + Live Diversity Panel",
+        "scores": {
+          "efficiency": 8,
+          "precision": 7,
+          "cognitive_load": 6,
+          "visual_unobtrusiveness": 7,
+          "expressiveness": 9,
+          "diversity_coverage": 9,
+          "metric_comprehensiveness": 7,
+          "parameter_controllability": 9
+        },
+        "total": 62,
+        "bold": true,
+        "explanation": "Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. Best balance of controllability, expressiveness, and usability."
+      },
+      {
+        "name": "Comparison Table with Sorted Rankings",
+        "scores": {
+          "efficiency": 9,
+          "precision": 9,
+          "cognitive_load": 8,
+          "visual_unobtrusiveness": 8,
+          "expressiveness": 5,
+          "diversity_coverage": 5,
+          "metric_comprehensiveness": 6,
+          "parameter_controllability": 6
+        },
+        "total": 56,
+        "bold": false,
+        "explanation": "Tabular ranked view of all methods by diversity score. High precision and low cognitive load but low expressiveness and poor diversity space visualization."
+      },
+      {
+        "name": "Embedding Space Scatter Plot (2D PCA)",
+        "scores": {
+          "efficiency": 5,
+          "precision": 6,
+          "cognitive_load": 7,
+          "visual_unobtrusiveness": 5,
+          "expressiveness": 10,
+          "diversity_coverage": 10,
+          "metric_comprehensiveness": 5,
+          "parameter_controllability": 5
+        },
+        "total": 53,
+        "bold": false,
+        "explanation": "Projects embeddings into 2D PCA space overlaying human vs LLM solutions. Maximum expressiveness for semantic separation but low efficiency and hard to compare parameter combinations."
+      }
+    ],
+    "initialExplanations": [
+      {
+        "name": "Heatmap Dashboard (Parameter Sweep View)",
+        "text": "Shows all parameter combinations vs design topics as a heatmap grid per metric. High expressiveness and metric comprehensiveness but moderately high cognitive load due to four simultaneous heatmaps."
+      },
+      {
+        "name": "Interactive Generation + Live Diversity Panel",
+        "text": "Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. Best balance of controllability, expressiveness, and usability."
+      },
+      {
+        "name": "Comparison Table with Sorted Rankings",
+        "text": "Tabular ranked view of all methods by diversity score. High precision and low cognitive load but low expressiveness and poor diversity space visualization."
+      },
+      {
+        "name": "Embedding Space Scatter Plot (2D PCA)",
+        "text": "Projects embeddings into 2D PCA space overlaying human vs LLM solutions. Maximum expressiveness for semantic separation but low efficiency and hard to compare parameter combinations."
+      }
+    ],
+    "initialBest": "Interactive Generation + Live Diversity Panel",
+    "initialBestDesc": "This variant best serves the paper's dual research questions by letting users directly control prompt engineering methods and LLM parameters, observe generated solutions in real time, and immediately see updated diversity scores across all four metrics\u2014making the system both a research tool and an educational demonstration of LLM diversity limitations."
+  },
+  "feedback": [
+    {
+      "system": "LLMDiverse",
+      "variant": "Interactive Generation + Live Diversity Panel",
+      "dimension": "cognitive_load",
+      "agentScore": 6,
+      "humanScore": 3,
+      "reason": "medium mental effort but easy to undesrtand.",
+      "timestamp": "2026-12-18T20:09:05.234Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Heatmap Dashboard (Parameter Sweep View)",
+      "dimension": "cognitive_load",
+      "agentScore": 5,
+      "humanScore": 4,
+      "reason": "low mental effort but i did not understand it.",
+      "timestamp": "2026-12-18T20:09:25.997Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Comparison Table with Sorted Rankings",
+      "dimension": "cognitive_load",
+      "agentScore": 8,
+      "humanScore": 5,
+      "reason": "this was just hard to understand and high mental effort",
+      "timestamp": "2026-12-18T20:09:39.340Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Embedding Space Scatter Plot (2D PCA)",
+      "dimension": "cognitive_load",
+      "agentScore": 7,
+      "humanScore": 5,
+      "reason": "low mental effort but the pca maps made zero sense.",
+      "timestamp": "2026-12-18T20:09:49.506Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Heatmap Dashboard (Parameter Sweep View)",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 6,
+      "humanScore": 1,
+      "reason": "not distracting at all",
+      "timestamp": "2026-12-18T20:10:13.262Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Interactive Generation + Live Diversity Panel",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 7,
+      "humanScore": 1,
+      "reason": "not distracting at all",
+      "timestamp": "2026-12-18T20:10:16.799Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Comparison Table with Sorted Rankings",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 8,
+      "humanScore": 1,
+      "reason": "not distracting at all",
+      "timestamp": "2026-12-18T20:10:19.369Z"
+    },
+    {
+      "system": "LLMDiverse",
+      "variant": "Embedding Space Scatter Plot (2D PCA)",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 5,
+      "humanScore": 1,
+      "reason": "not distracting at all",
+      "timestamp": "2026-12-18T20:10:23.183Z"
+    }
+  ],
+  "events": [
+    {
+      "type": "generate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T19:45:58.228Z",
+      "data": {
+        "slug": "llmdiverse-heatmap-dashboard-parameter-sweep-view-v1",
+        "variant": "Heatmap Dashboard (Parameter Sweep View)",
+        "improvement": "Shows all parameter combinations vs design topics as a heatmap grid per metric. High expressiveness and metric comprehensiveness but moderately high cognitive load due to four simultaneous heatmaps.",
+        "mechanism": "Design variant: Heatmap Dashboard (Parameter Sweep View). Shows all parameter combinations vs design topics as a heatmap grid per metric. High expressiveness and metric comprehensiveness but moderately high cognitive load due to four simultaneous heatmaps.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "diversity_coverage",
+          "metric_comprehensiveness",
+          "parameter_controllability"
+        ],
+        "predictedScores": {
+          "efficiency": 7,
+          "precision": 8,
+          "cognitive_load": 5,
+          "visual_unobtrusiveness": 6,
+          "expressiveness": 8,
+          "diversity_coverage": 8,
+          "metric_comprehensiveness": 9,
+          "parameter_controllability": 7
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T19:49:15.660Z",
+      "data": {
+        "slug": "llmdiverse-interactive-generation-live-diversity-panel-v1",
+        "variant": "Interactive Generation + Live Diversity Panel",
+        "improvement": "Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. Best balance of controllability, expressiveness, and usability.",
+        "mechanism": "Design variant: Interactive Generation + Live Diversity Panel. Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. Best balance of controllability, expressiveness, and usability.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "diversity_coverage",
+          "metric_comprehensiveness",
+          "parameter_controllability"
+        ],
+        "predictedScores": {
+          "efficiency": 8,
+          "precision": 7,
+          "cognitive_load": 6,
+          "visual_unobtrusiveness": 7,
+          "expressiveness": 9,
+          "diversity_coverage": 9,
+          "metric_comprehensiveness": 7,
+          "parameter_controllability": 9
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T19:53:13.864Z",
+      "data": {
+        "slug": "llmdiverse-comparison-table-with-sorted-rankings-v1",
+        "variant": "Comparison Table with Sorted Rankings",
+        "improvement": "Tabular ranked view of all methods by diversity score. High precision and low cognitive load but low expressiveness and poor diversity space visualization.",
+        "mechanism": "Design variant: Comparison Table with Sorted Rankings. Tabular ranked view of all methods by diversity score. High precision and low cognitive load but low expressiveness and poor diversity space visualization.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "diversity_coverage",
+          "metric_comprehensiveness",
+          "parameter_controllability"
+        ],
+        "predictedScores": {
+          "efficiency": 9,
+          "precision": 9,
+          "cognitive_load": 8,
+          "visual_unobtrusiveness": 8,
+          "expressiveness": 5,
+          "diversity_coverage": 5,
+          "metric_comprehensiveness": 6,
+          "parameter_controllability": 6
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T19:57:11.766Z",
+      "data": {
+        "slug": "llmdiverse-embedding-space-scatter-plot-2d-pca-v1",
+        "variant": "Embedding Space Scatter Plot (2D PCA)",
+        "improvement": "Projects embeddings into 2D PCA space overlaying human vs LLM solutions. Maximum expressiveness for semantic separation but low efficiency and hard to compare parameter combinations.",
+        "mechanism": "Design variant: Embedding Space Scatter Plot (2D PCA). Projects embeddings into 2D PCA space overlaying human vs LLM solutions. Maximum expressiveness for semantic separation but low efficiency and hard to compare parameter combinations.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "diversity_coverage",
+          "metric_comprehensiveness",
+          "parameter_controllability"
+        ],
+        "predictedScores": {
+          "efficiency": 5,
+          "precision": 6,
+          "cognitive_load": 7,
+          "visual_unobtrusiveness": 5,
+          "expressiveness": 10,
+          "diversity_coverage": 10,
+          "metric_comprehensiveness": 5,
+          "parameter_controllability": 5
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "re-evaluate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T20:11:20.960Z",
+      "data": {
+        "feedbackUsed": 8,
+        "variants": [
+          {
+            "name": "Heatmap Dashboard (Parameter Sweep View)",
+            "scores": {
+              "efficiency": 7,
+              "precision": 8,
+              "cognitive_load": 4,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 8,
+              "diversity_coverage": 8,
+              "metric_comprehensiveness": 9,
+              "parameter_controllability": 7
+            },
+            "explanation": "Shows all parameter combinations vs design topics as a heatmap grid per metric, enabling high expressiveness and metric comprehensiveness. Cognitive load is low in terms of physical mental effort required to interact, but the conceptual meaning of the heatmap structure was not intuitive to the human evaluator. The interface is visually unobtrusive with no distracting clutter.",
+            "changes": "cognitive_load adjusted from 5 to 4 per human correction (low interaction effort but conceptually unclear). visual_unobtrusiveness adjusted from 6 to 1 per human correction (not distracting at all). The principle internalized: visual_unobtrusiveness reflects absence of distraction/clutter, not complexity; and cognitive_load should distinguish interaction effort from conceptual comprehensibility."
+          },
+          {
+            "name": "Interactive Generation + Live Diversity Panel",
+            "scores": {
+              "efficiency": 8,
+              "precision": 7,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 9,
+              "diversity_coverage": 9,
+              "metric_comprehensiveness": 7,
+              "parameter_controllability": 9
+            },
+            "explanation": "Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. The workflow is intuitive and easy to understand despite medium interactivity, resulting in low cognitive load. The interface presents information cleanly without being visually distracting.",
+            "changes": "cognitive_load adjusted from 6 to 3 per human correction (medium effort but easy to understand \u2014 low cognitive load). visual_unobtrusiveness adjusted from 7 to 1 per human correction (not distracting at all). Principle applied: cognitive_load scores low when understanding is easy regardless of interaction steps; visual_unobtrusiveness scores low (best) when there is no distraction."
+          },
+          {
+            "name": "Comparison Table with Sorted Rankings",
+            "scores": {
+              "efficiency": 9,
+              "precision": 9,
+              "cognitive_load": 5,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 5,
+              "diversity_coverage": 5,
+              "metric_comprehensiveness": 6,
+              "parameter_controllability": 6
+            },
+            "explanation": "A tabular ranked view of all methods by diversity score offers high precision and efficiency for identifying top-performing configurations. However, understanding what the rankings mean in terms of design diversity is non-trivial, resulting in moderate cognitive load. The interface is visually unobtrusive with no distracting elements.",
+            "changes": "cognitive_load adjusted from 8 to 5 per human correction (hard to understand despite simple appearance \u2014 moderate cognitive load). visual_unobtrusiveness adjusted from 8 to 1 per human correction (not distracting at all). Principle applied: a simple-looking interface can still have high cognitive load if its meaning is unclear; visual simplicity does not equal high visual_unobtrusiveness score \u2014 absence of distraction maps to score 1 (best)."
+          },
+          {
+            "name": "Embedding Space Scatter Plot (2D PCA)",
+            "scores": {
+              "efficiency": 5,
+              "precision": 6,
+              "cognitive_load": 5,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 10,
+              "diversity_coverage": 10,
+              "metric_comprehensiveness": 5,
+              "parameter_controllability": 5
+            },
+            "explanation": "Projects embeddings into 2D PCA space overlaying human vs LLM solutions, providing maximum expressiveness and diversity coverage for understanding semantic separation. Cognitive load is moderate \u2014 the scatter plot itself requires low interaction effort but the PCA representation was conceptually opaque to users, making interpretation difficult. The visualization is not visually distracting despite its complexity.",
+            "changes": "cognitive_load adjusted from 7 to 5 per human correction (low mental effort to look at but PCA axes made no intuitive sense \u2014 net moderate cognitive load). visual_unobtrusiveness adjusted from 5 to 1 per human correction (not distracting at all). Principle applied: cognitive_load reflects both ease of interaction AND conceptual clarity; visual_unobtrusiveness reflects absence of distraction, not visual density per se."
+          }
+        ]
+      }
+    },
+    {
+      "type": "optimize",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T20:13:02.887Z",
+      "data": {
+        "proposals": [
+          {
+            "name": "Heatmap Dashboard (Parameter Sweep View)",
+            "currentTotal": 52,
+            "improvement": "Add a persistent, collapsible 'Legend & Glossary' side-panel that appears on first load and can be toggled with a single button. Each cell in the heatmap becomes hoverable, showing a tooltip with a plain-English sentence explaining what the metric means, what the parameter values are, and a concrete example design concept generated under those conditions. Additionally, overlay a 'Best Path' highlight that automatically outlines the top-3 parameter combinations in a bold border, reducing the need for users to interpret raw color gradients.",
+            "mechanism": "On first load, the glossary panel is open on the right, defining each axis label and color scale in plain language (e.g., 'High temperature = more varied word choices by the LLM'). The user can close it to reclaim space. When hovering any heatmap cell, a tooltip shows: the parameter values, the numeric score, what that score means qualitatively, and a 1-sentence sample output. The top-3 cells glow with a gold border and are labeled 'Top Config #1/2/3'. The user no longer needs to hold the entire mental model in memory to interpret the grid.",
+            "targetDimensions": [
+              "cognitive_load",
+              "expressiveness"
+            ],
+            "predictedScores": {
+              "efficiency": 7,
+              "precision": 8,
+              "cognitive_load": 6,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 9,
+              "diversity_coverage": 8,
+              "metric_comprehensiveness": 9,
+              "parameter_controllability": 7
+            },
+            "predictedTotal": 55,
+            "tradeoff": "Cognitive load improves substantially because the legend and tooltips externalize conceptual knowledge the user previously had to bring themselves. Expressiveness rises because hovering reveals concrete example outputs, giving users richer insight into what the configurations actually produce. Visual unobtrusiveness remains unchanged at 1 (not distracting). The collapsible panel means the heatmap is not permanently obscured, preserving efficiency and metric_comprehensiveness. Minor risk: the tooltip interaction adds a small layer of pointer-based navigation that could slow power users slightly."
+          },
+          {
+            "name": "Interactive Generation + Live Diversity Panel",
+            "currentTotal": 47,
+            "improvement": "Replace the always-visible live diversity panel with a compact 'Diversity Pulse' indicator \u2014 a single animated ring gauge in the corner that expands into a full metrics breakdown only on explicit hover or click. Add inline micro-labels next to each metric score (e.g., 'Pairwise Distance \u2191 good') that appear in a soft gray beneath each score value, so users never need to recall what a metric means mid-task.",
+            "mechanism": "During generation, users see a small animated ring in the top-right corner that fills proportionally to an aggregate diversity score. The main workspace is clean and focused on the growing solution list. When the user hovers or clicks the ring, it smoothly expands into the full live panel showing all individual metrics with their micro-labels. The panel collapses back on mouse-out or a second click. Micro-labels like 'higher = more diverse topics covered' appear in 10px gray italic text beneath each metric name, always visible even in expanded state.",
+            "targetDimensions": [
+              "cognitive_load",
+              "visual_unobtrusiveness"
+            ],
+            "predictedScores": {
+              "efficiency": 8,
+              "precision": 7,
+              "cognitive_load": 5,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 9,
+              "diversity_coverage": 9,
+              "metric_comprehensiveness": 7,
+              "parameter_controllability": 9
+            },
+            "predictedTotal": 57,
+            "tradeoff": "Visual unobtrusiveness improves from 1 to 3 because the dominant live panel no longer occupies persistent screen real estate \u2014 it collapses to a single ring. Cognitive load improves from 3 to 5 because micro-labels eliminate the need to remember metric definitions mid-workflow. Efficiency is preserved since the ring is always accessible. Minor risk: hiding the full panel behind hover adds one interaction step for users who want to monitor all metrics simultaneously, but the ring aggregate compensates for this."
+          },
+          {
+            "name": "Comparison Table with Sorted Rankings",
+            "currentTotal": 46,
+            "improvement": "Add a 'Diversity Rationale' column to the table that auto-generates a one-line natural-language explanation for each configuration's ranking (e.g., 'High temperature + persona prompting produced the widest topic spread across 8 of 10 design categories'). Additionally, introduce a small inline sparkline bar next to each metric score showing how that configuration compares to all others in that column, making relative performance scannable without requiring mental arithmetic.",
+            "mechanism": "Each table row now has a final column labeled 'Why this rank?' containing a 12-word auto-generated sentence derived from the top contributing metric. Users can click any row to expand it into a card view showing the full prompt used, the top 3 generated design concepts, and a radar chart of its metric profile. Sparkline bars (5px tall, full-row-width) sit between the column header and the first data row, providing a visual distribution baseline. Sorting still works by clicking column headers, and the sparklines re-render accordingly.",
+            "targetDimensions": [
+              "cognitive_load",
+              "expressiveness",
+              "diversity_coverage"
+            ],
+            "predictedScores": {
+              "efficiency": 8,
+              "precision": 9,
+              "cognitive_load": 7,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 7,
+              "diversity_coverage": 7,
+              "metric_comprehensiveness": 7,
+              "parameter_controllability": 6
+            },
+            "predictedTotal": 52,
+            "tradeoff": "Cognitive load improves significantly from 5 to 7 because natural-language rationale externalizes the interpretive work of understanding what a ranking actually means in design terms. Expressiveness and diversity_coverage rise from 5 to 7 because the expandable card view and radar chart expose the semantic richness behind each configuration. Efficiency drops slightly from 9 to 8 because the expanded row interaction adds optional but accessible steps. Visual unobtrusiveness stays at 1 since sparklines and the rationale column are low-visual-weight additions. Parameter_controllability stays at 6 as this change is primarily about comprehension, not configuration."
+          },
+          {
+            "name": "Embedding Space Scatter Plot (2D PCA)",
+            "currentTotal": 42,
+            "improvement": "Replace the raw PCA axis labels ('PC1', 'PC2') with automatically computed semantic dimension labels derived from the top-loading words in each principal component (e.g., 'Axis: Structural \u2194 Aesthetic' and 'Axis: Digital \u2194 Physical'). Add a 'Concept Cluster' overlay mode toggle that groups points into labeled convex hulls by design topic, and display a persistent sidebar showing the top-3 nearest human solutions to any selected LLM point, with a plain-English similarity explanation.",
+            "mechanism": "On load, axes are labeled with their top-3 semantic poles computed from TF-IDF of the concepts projected onto each PC (e.g., 'Technology \u2014 Nature' on X, 'Individual \u2014 Community' on Y). Users toggle 'Show Clusters' via a button, which overlays soft-colored convex hulls with topic labels (e.g., 'Sustainability', 'Mobility') without cluttering individual points. Clicking any LLM-generated point opens a right sidebar showing its 3 nearest human-crowdsourced neighbors ranked by cosine similarity, each with a one-sentence plain-language explanation: 'This LLM concept is closest to human idea #14 because both focus on shared resource allocation in urban spaces.' Users can compare semantic proximity without understanding PCA mathematics.",
+            "targetDimensions": [
+              "cognitive_load",
+              "parameter_controllability",
+              "metric_comprehensiveness"
+            ],
+            "predictedScores": {
+              "efficiency": 5,
+              "precision": 7,
+              "cognitive_load": 7,
+              "visual_unobtrusiveness": 1,
+              "expressiveness": 10,
+              "diversity_coverage": 10,
+              "metric_comprehensiveness": 7,
+              "parameter_controllability": 6
+            },
+            "predictedTotal": 53,
+            "tradeoff": "Cognitive load improves dramatically from 5 to 7 because semantic axis labels and plain-English similarity explanations eliminate the primary source of confusion \u2014 users no longer need to interpret abstract mathematical dimensions. Precision rises from 6 to 7 because clicking a point yields specific, actionable comparisons to human concepts. Metric_comprehensiveness rises from 5 to 7 because the sidebar surfaces similarity scores and cluster membership alongside spatial position. Parameter_controllability rises slightly from 5 to 6 as the cluster toggle and sidebar give users more levers to explore the space. Efficiency remains at 5 \u2014 the scatter plot paradigm inherently requires more exploratory navigation than table or panel views, and the sidebar adds one more interaction step, though it replaces mental effort with explicit UI feedback."
+          }
+        ]
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T20:14:54.339Z",
+      "data": {
+        "slug": "llmdiverse-interactive-generation-live-diversity-panel-v2",
+        "variant": "Interactive Generation + Live Diversity Panel",
+        "improvement": "Replace the always-visible live diversity panel with a compact 'Diversity Pulse' indicator \u2014 a single animated ring gauge in the corner that expands into a full metrics breakdown only on explicit hover or click. Add inline micro-labels next to each metric score (e.g., 'Pairwise Distance \u2191 good') that appear in a soft gray beneath each score value, so users never need to recall what a metric means mid-task.",
+        "mechanism": "During generation, users see a small animated ring in the top-right corner that fills proportionally to an aggregate diversity score. The main workspace is clean and focused on the growing solution list. When the user hovers or clicks the ring, it smoothly expands into the full live panel showing all individual metrics with their micro-labels. The panel collapses back on mouse-out or a second click. Micro-labels like 'higher = more diverse topics covered' appear in 10px gray italic text beneath each metric name, always visible even in expanded state.",
+        "targetDimensions": [
+          "cognitive_load",
+          "visual_unobtrusiveness"
+        ],
+        "predictedScores": {
+          "efficiency": 8,
+          "precision": 7,
+          "cognitive_load": 5,
+          "visual_unobtrusiveness": 3,
+          "expressiveness": 9,
+          "diversity_coverage": 9,
+          "metric_comprehensiveness": 7,
+          "parameter_controllability": 9
+        },
+        "iteration": 2
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LLMDiverse",
+      "timestamp": "2026-12-18T20:17:20.959Z",
+      "data": {
+        "slug": "llmdiverse-comparison-table-with-sorted-rankings-v2",
+        "variant": "Comparison Table with Sorted Rankings",
+        "improvement": "Add a 'Diversity Rationale' column to the table that auto-generates a one-line natural-language explanation for each configuration's ranking (e.g., 'High temperature + persona prompting produced the widest topic spread across 8 of 10 design categories'). Additionally, introduce a small inline sparkline bar next to each metric score showing how that configuration compares to all others in that column, making relative performance scannable without requiring mental arithmetic.",
+        "mechanism": "Each table row now has a final column labeled 'Why this rank?' containing a 12-word auto-generated sentence derived from the top contributing metric. Users can click any row to expand it into a card view showing the full prompt used, the top 3 generated design concepts, and a radar chart of its metric profile. Sparkline bars (5px tall, full-row-width) sit between the column header and the first data row, providing a visual distribution baseline. Sorting still works by clicking column headers, and the sparklines re-render accordingly.",
+        "targetDimensions": [
+          "cognitive_load",
+          "expressiveness",
+          "diversity_coverage"
+        ],
+        "predictedScores": {
+          "efficiency": 8,
+          "precision": 9,
+          "cognitive_load": 7,
+          "visual_unobtrusiveness": 1,
+          "expressiveness": 7,
+          "diversity_coverage": 7,
+          "metric_comprehensiveness": 7,
+          "parameter_controllability": 6
+        },
+        "iteration": 2
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "version": 1,
+      "timestamp": "2026-12-18T18:54:55.984Z",
+      "trigger": "initial",
+      "label": "Initial scores",
+      "table": [
+        {
+          "name": "Heatmap Dashboard (Parameter Sweep View)",
+          "scores": {
+            "efficiency": 7,
+            "precision": 8,
+            "cognitive_load": 5,
+            "visual_unobtrusiveness": 6,
+            "expressiveness": 8,
+            "diversity_coverage": 8,
+            "metric_comprehensiveness": 9,
+            "parameter_controllability": 7
+          },
+          "total": 58,
+          "bold": false
+        },
+        {
+          "name": "Interactive Generation + Live Diversity Panel",
+          "scores": {
+            "efficiency": 8,
+            "precision": 7,
+            "cognitive_load": 6,
+            "visual_unobtrusiveness": 7,
+            "expressiveness": 9,
+            "diversity_coverage": 9,
+            "metric_comprehensiveness": 7,
+            "parameter_controllability": 9
+          },
+          "total": 62,
+          "bold": true
+        },
+        {
+          "name": "Comparison Table with Sorted Rankings",
+          "scores": {
+            "efficiency": 9,
+            "precision": 9,
+            "cognitive_load": 8,
+            "visual_unobtrusiveness": 8,
+            "expressiveness": 5,
+            "diversity_coverage": 5,
+            "metric_comprehensiveness": 6,
+            "parameter_controllability": 6
+          },
+          "total": 56,
+          "bold": false
+        },
+        {
+          "name": "Embedding Space Scatter Plot (2D PCA)",
+          "scores": {
+            "efficiency": 5,
+            "precision": 6,
+            "cognitive_load": 7,
+            "visual_unobtrusiveness": 5,
+            "expressiveness": 10,
+            "diversity_coverage": 10,
+            "metric_comprehensiveness": 5,
+            "parameter_controllability": 5
+          },
+          "total": 53,
+          "bold": false
+        }
+      ],
+      "explanations": [
+        {
+          "name": "Heatmap Dashboard (Parameter Sweep View)",
+          "text": "Shows all parameter combinations vs design topics as a heatmap grid per metric. High expressiveness and metric comprehensiveness but moderately high cognitive load due to four simultaneous heatmaps."
+        },
+        {
+          "name": "Interactive Generation + Live Diversity Panel",
+          "text": "Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. Best balance of controllability, expressiveness, and usability."
+        },
+        {
+          "name": "Comparison Table with Sorted Rankings",
+          "text": "Tabular ranked view of all methods by diversity score. High precision and low cognitive load but low expressiveness and poor diversity space visualization."
+        },
+        {
+          "name": "Embedding Space Scatter Plot (2D PCA)",
+          "text": "Projects embeddings into 2D PCA space overlaying human vs LLM solutions. Maximum expressiveness for semantic separation but low efficiency and hard to compare parameter combinations."
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "timestamp": "2026-12-18T20:12:10.193Z",
+      "trigger": "re-evaluate",
+      "label": "Re-evaluated scores",
+      "table": [],
+      "explanations": []
+    },
+    {
+      "version": 3,
+      "timestamp": "2026-12-18T20:14:54.449Z",
+      "trigger": "generate-apply",
+      "label": "Generated Interactive Generation + Live Diversity Panel (v2)",
+      "table": [],
+      "explanations": []
+    },
+    {
+      "version": 4,
+      "timestamp": "2026-12-18T20:17:21.066Z",
+      "trigger": "generate-apply",
+      "label": "Generated Comparison Table with Sorted Rankings (v2)",
+      "table": [],
+      "explanations": []
+    }
+  ],
+  "generatedPages": [
+    {
+      "slug": "llmdiverse-interactive-generation-live-diversity-panel-v1",
+      "system": "LLMDiverse",
+      "variant": "Interactive Generation + Live Diversity Panel",
+      "improvement": "Users configure design problem, prompt method, and parameters, then trigger generation and watch diversity scores update live alongside the growing solution list. Best balance of controllability, expressiveness, and usability.",
+      "route": "/api/generated/llmdiverse-interactive-generation-live-diversity-panel-v1"
+    },
+    {
+      "slug": "llmdiverse-interactive-generation-live-diversity-panel-v2",
+      "system": "LLMDiverse",
+      "variant": "Interactive Generation + Live Diversity Panel",
+      "improvement": "Replace the always-visible live diversity panel with a compact 'Diversity Pulse' indicator \u2014 a single animated ring gauge in the corner that expands into a full metrics breakdown only on explicit hover or click. Add inline micro-labels next to each metric score (e.g., 'Pairwise Distance \u2191 good') that appear in a soft gray beneath each score value, so users never need to recall what a metric means mid-task.",
+      "route": "/api/generated/llmdiverse-interactive-generation-live-diversity-panel-v2"
+    },
+    {
+      "slug": "llmdiverse-original",
+      "system": "LLMDiverse",
+      "variant": "Original",
+      "improvement": "Original re-vibed implementation generated from paper figures",
+      "route": "/api/generated/llmdiverse-original"
+    },
+    {
+      "slug": "llmdiverse-embedding-space-scatter-plot-2d-pca-v1",
+      "system": "LLMDiverse",
+      "variant": "Embedding Space Scatter Plot (2D PCA)",
+      "improvement": "Projects embeddings into 2D PCA space overlaying human vs LLM solutions. Maximum expressiveness for semantic separation but low efficiency and hard to compare parameter combinations.",
+      "route": "/api/generated/llmdiverse-embedding-space-scatter-plot-2d-pca-v1"
+    },
+    {
+      "slug": "llmdiverse-heatmap-dashboard-parameter-sweep-view-v1",
+      "system": "LLMDiverse",
+      "variant": "Heatmap Dashboard (Parameter Sweep View)",
+      "improvement": "Shows all parameter combinations vs design topics as a heatmap grid per metric. High expressiveness and metric comprehensiveness but moderately high cognitive load due to four simultaneous heatmaps.",
+      "route": "/api/generated/llmdiverse-heatmap-dashboard-parameter-sweep-view-v1"
+    },
+    {
+      "slug": "llmdiverse-comparison-table-with-sorted-rankings-v1",
+      "system": "LLMDiverse",
+      "variant": "Comparison Table with Sorted Rankings",
+      "improvement": "Tabular ranked view of all methods by diversity score. High precision and low cognitive load but low expressiveness and poor diversity space visualization.",
+      "route": "/api/generated/llmdiverse-comparison-table-with-sorted-rankings-v1"
+    },
+    {
+      "slug": "llmdiverse-comparison-table-with-sorted-rankings-v2",
+      "system": "LLMDiverse",
+      "variant": "Comparison Table with Sorted Rankings",
+      "improvement": "Add a 'Diversity Rationale' column to the table that auto-generates a one-line natural-language explanation for each configuration's ranking (e.g., 'High temperature + persona prompting produced the widest topic spread across 8 of 10 design categories'). Additionally, introduce a small inline sparkline bar next to each metric score showing how that configuration compares to all others in that column, making relative performance scannable without requiring mental arithmetic.",
+      "route": "/api/generated/llmdiverse-comparison-table-with-sorted-rankings-v2"
+    }
+  ],
+  "summary": {
+    "totalFeedback": 8,
+    "totalEvents": 8,
+    "totalSnapshots": 4,
+    "totalGeneratedPages": 7,
+    "dimensionKeys": [
+      "efficiency",
+      "precision",
+      "cognitive_load",
+      "visual_unobtrusiveness",
+      "expressiveness",
+      "diversity_coverage",
+      "metric_comprehensiveness",
+      "parameter_controllability"
+    ],
+    "variantNames": [],
+    "scoreEvolution": [
+      {
+        "version": 1,
+        "trigger": "initial",
+        "label": "Initial scores",
+        "timestamp": "2026-12-18T18:54:55.984Z",
+        "variantTotals": [
+          {
+            "name": "Heatmap Dashboard (Parameter Sweep View)",
+            "total": 58
+          },
+          {
+            "name": "Interactive Generation + Live Diversity Panel",
+            "total": 62
+          },
+          {
+            "name": "Comparison Table with Sorted Rankings",
+            "total": 56
+          },
+          {
+            "name": "Embedding Space Scatter Plot (2D PCA)",
+            "total": 53
+          }
+        ]
+      },
+      {
+        "version": 2,
+        "trigger": "re-evaluate",
+        "label": "Re-evaluated scores",
+        "timestamp": "2026-12-18T20:12:10.193Z",
+        "variantTotals": []
+      },
+      {
+        "version": 3,
+        "trigger": "generate-apply",
+        "label": "Generated Interactive Generation + Live Diversity Panel (v2)",
+        "timestamp": "2026-12-18T20:14:54.449Z",
+        "variantTotals": []
+      },
+      {
+        "version": 4,
+        "trigger": "generate-apply",
+        "label": "Generated Comparison Table with Sorted Rankings (v2)",
+        "timestamp": "2026-12-18T20:17:21.066Z",
+        "variantTotals": []
+      }
+    ]
+  }
+}
