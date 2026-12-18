@@ -1,0 +1,1291 @@
+{
+  "exportedAt": "2026-12-18T03:39:34.874Z",
+  "study": {
+    "id": "leanside",
+    "name": "LeanSide",
+    "paper": "Guo et al., CHI 2026",
+    "problem": "LLMs used as collaborators on deductive reasoning can hallucinate, while formal proof assistants (Lean) provide machine-checked verification but are hard to learn. How can we combine natural-language reasoning with formal verification to support students in writing mathematical proofs?",
+    "description": "LeanSide is a formally verified co-reasoning system that allows undergraduate students to write natural-language mathematical proofs, auto-formalizes them into Lean 4, and informalizes the verifier output back into understandable feedback. The system bridges the gap between LLM hallucination risks and the steep learning curve of formal proof assistants by maintaining a grounding loop where users can inspect how their reasoning was interpreted. It supports iterative proof refinement through step-level error messages, continuation hints, large-jump warnings, and ambiguity resolution transparency.",
+    "systemPrompt": "We are revibing LeanSide.\n\nYou will be implementing the LeanSide system. This is based on a paper. The paper's content is split into markdown files and images in the 'paper' directory.\nProceed in the following steps:\n(1) Analyze the features of the system and user interface (use the paper content and images)\n(2) Create a new implementation of the system that supports all the described features. Create this as a web app if you can, but you can use an alternative approach if the design calls for it (e.g., a Python backend). You may select alternative libraries or languages for implementation that deviate from those used in the paper.\n(3) When you are done, create a DEVELOPER.md that provides a detailed walkthrough of what a developer needs to know and install to run the system. Also, create a README.md that describes how to launch and use the system.\nAdditional instructions:\n* You may ask questions if something is unclear but provide alternative choices.\n* If you need access to an API key, you can check for an available .env file. If the key does not exist, you can leave instructions in the .env file. Notify me, and I will fill it out.\n* It is ok to use roughly equivalent APIs (e.g., if the API calls for using a OpenAI model and you only have access to Gemini, you can use that)",
+    "color": "purple",
+    "dimensions": [
+      {
+        "key": "efficiency",
+        "label": "EFF",
+        "description": "Speed of interaction and reduction of physical motor steps."
+      },
+      {
+        "key": "precision",
+        "label": "PRE",
+        "description": "Granularity of control and ability to specify exact outcomes."
+      },
+      {
+        "key": "cognitive_load",
+        "label": "COG",
+        "description": "Ease of understanding; how little mental effort is required."
+      },
+      {
+        "key": "visual_unobtrusiveness",
+        "label": "VIS",
+        "description": "Minimization of screen clutter and visual distraction."
+      },
+      {
+        "key": "expressiveness",
+        "label": "EXP",
+        "description": "Richness and range of intentions the user can communicate."
+      },
+      {
+        "key": "faithfulness_preservation",
+        "label": "FAI",
+        "description": "Degree to which the system preserves the student's original reasoning intent rather than silently correcting or altering it during auto-formalization."
+      },
+      {
+        "key": "verification_trustworthiness",
+        "label": "TRU",
+        "description": "Degree to which feedback is grounded in machine-checked formal verification rather than probabilistic LLM inference, reducing hallucination risk."
+      },
+      {
+        "key": "granularity_appropriateness",
+        "label": "GRA",
+        "description": "How well the feedback granularity matches course-level expectations \u2014 not too fine-grained (Lean kernel level) nor too coarse (whole-proof level)."
+      }
+    ],
+    "designDecisions": [
+      {
+        "name": "Smallest Progression Unit Parsing",
+        "description": "Proof steps are decomposed into minimal self-contained units (one antecedent, one consequent, evidence) to provide granular, localized feedback without overwhelming users with low-level Lean details."
+      },
+      {
+        "name": "Separation of Proposition Generation and Proving",
+        "description": "The proof scaffolder generates Lean propositions with 'sorry' placeholders before the lemma prover attempts to prove them, preserving faithfulness to the student's proof structure rather than auto-correcting it."
+      },
+      {
+        "name": "Mini-Lemma Library",
+        "description": "A curated library of rubric lemmas and side-support lemmas enables responsive verification at course-appropriate granularity without requiring slow research-level provers."
+      },
+      {
+        "name": "Three-Stage Ambiguity Resolution",
+        "description": "Referential, action-type, and antecedent-consequent-evidence ambiguities are resolved sequentially and displayed to users, supporting transparency and mutual grounding."
+      },
+      {
+        "name": "Informalizer Blindness to Student Input",
+        "description": "The informalizer only sees Lean code and compiler errors, not the student's original proof, ensuring feedback derives from formal verification rather than LLM pedagogical inference."
+      },
+      {
+        "name": "Dual Feedback Modes (Step-level and Whole-proof)",
+        "description": "Step-level errors are shown inline in informalization cells while whole-proof continuation feedback appears at the end, supporting both local repair and global strategy development."
+      }
+    ],
+    "variants": [],
+    "explanations": [],
+    "best": "LeanSide (Full System)",
+    "bestDesc": "The full LeanSide system achieves the best balance across all dimensions for the target use case of non-expert undergraduate students seeking verified feedback on natural-language proofs. Its formally verified backbone eliminates hallucination risk, the informalization layer keeps feedback comprehensible, and the ambiguity resolution transparency supports the mutual grounding loop necessary for students to trust and act on the feedback.",
+    "originalRoute": "/api/generated/leanside-original",
+    "createdAt": "2026-12-18T02:00:53.691Z",
+    "initialVariants": [
+      {
+        "name": "LeanSide (Full System)",
+        "scores": {
+          "efficiency": 7,
+          "precision": 9,
+          "cognitive_load": 6,
+          "visual_unobtrusiveness": 7,
+          "expressiveness": 9,
+          "faithfulness_preservation": 8,
+          "verification_trustworthiness": 10,
+          "granularity_appropriateness": 8
+        },
+        "total": 64,
+        "bold": true,
+        "explanation": "The full LeanSide pipeline with ambiguity resolution, mini-lemma library, informalization visualization, and all five feedback types. High precision and trustworthiness from Lean backbone; moderate cognitive load due to multi-panel UI and need to check faithfulness of each step."
+      },
+      {
+        "name": "LLM-only Feedback (Baseline)",
+        "scores": {
+          "efficiency": 9,
+          "precision": 4,
+          "cognitive_load": 5,
+          "visual_unobtrusiveness": 8,
+          "expressiveness": 8,
+          "faithfulness_preservation": 5,
+          "verification_trustworthiness": 2,
+          "granularity_appropriateness": 6
+        },
+        "total": 47,
+        "bold": false,
+        "explanation": "ChatGPT-style LLM feedback on proofs. Fast and fluent but prone to hallucination; no formal guarantee; may pull students away from their reasoning; limited faithfulness since LLM rewrites reasoning."
+      },
+      {
+        "name": "Raw Lean Proof Assistant",
+        "scores": {
+          "efficiency": 4,
+          "precision": 10,
+          "cognitive_load": 9,
+          "visual_unobtrusiveness": 4,
+          "expressiveness": 3,
+          "faithfulness_preservation": 10,
+          "verification_trustworthiness": 10,
+          "granularity_appropriateness": 4
+        },
+        "total": 54,
+        "bold": false,
+        "explanation": "Direct Lean 4 usage without natural-language interface. Maximum verification trustworthiness and faithfulness (user writes the formal code directly) but very high learning curve, low expressiveness for non-experts, and feedback is compiler-level only."
+      },
+      {
+        "name": "LeanSide without Ambiguity Resolution",
+        "scores": {
+          "efficiency": 8,
+          "precision": 7,
+          "cognitive_load": 7,
+          "visual_unobtrusiveness": 8,
+          "expressiveness": 9,
+          "faithfulness_preservation": 5,
+          "verification_trustworthiness": 9,
+          "granularity_appropriateness": 7
+        },
+        "total": 60,
+        "bold": false,
+        "explanation": "LeanSide without the three-stage pre-processor. Higher throughput but lower faithfulness as ambiguous steps are auto-corrected silently; users cannot inspect how referential or action-type ambiguities were resolved."
+      },
+      {
+        "name": "LeanSide without Mini-Lemma Library",
+        "scores": {
+          "efficiency": 3,
+          "precision": 8,
+          "cognitive_load": 6,
+          "visual_unobtrusiveness": 7,
+          "expressiveness": 9,
+          "faithfulness_preservation": 8,
+          "verification_trustworthiness": 9,
+          "granularity_appropriateness": 5
+        },
+        "total": 55,
+        "bold": false,
+        "explanation": "LeanSide relying solely on LLM-generated proofs without curated lemmas. Slower response times break the interactive co-reasoning loop; granularity appropriateness drops as the prover may accept or reject steps at wrong rubric levels."
+      },
+      {
+        "name": "LeanSide with Follow-up Question Mode",
+        "scores": {
+          "efficiency": 5,
+          "precision": 9,
+          "cognitive_load": 7,
+          "visual_unobtrusiveness": 6,
+          "expressiveness": 10,
+          "faithfulness_preservation": 9,
+          "verification_trustworthiness": 10,
+          "granularity_appropriateness": 9
+        },
+        "total": 65,
+        "bold": false,
+        "explanation": "Speculative variant adding the follow-up clarification questions shown in Figure 13. Higher expressiveness and granularity fit but adds interaction overhead; left as future work in the paper due to complexity."
+      }
+    ],
+    "initialExplanations": [
+      {
+        "name": "LeanSide (Full System)",
+        "text": "The full LeanSide pipeline with ambiguity resolution, mini-lemma library, informalization visualization, and all five feedback types. High precision and trustworthiness from Lean backbone; moderate cognitive load due to multi-panel UI and need to check faithfulness of each step."
+      },
+      {
+        "name": "LLM-only Feedback (Baseline)",
+        "text": "ChatGPT-style LLM feedback on proofs. Fast and fluent but prone to hallucination; no formal guarantee; may pull students away from their reasoning; limited faithfulness since LLM rewrites reasoning."
+      },
+      {
+        "name": "Raw Lean Proof Assistant",
+        "text": "Direct Lean 4 usage without natural-language interface. Maximum verification trustworthiness and faithfulness (user writes the formal code directly) but very high learning curve, low expressiveness for non-experts, and feedback is compiler-level only."
+      },
+      {
+        "name": "LeanSide without Ambiguity Resolution",
+        "text": "LeanSide without the three-stage pre-processor. Higher throughput but lower faithfulness as ambiguous steps are auto-corrected silently; users cannot inspect how referential or action-type ambiguities were resolved."
+      },
+      {
+        "name": "LeanSide without Mini-Lemma Library",
+        "text": "LeanSide relying solely on LLM-generated proofs without curated lemmas. Slower response times break the interactive co-reasoning loop; granularity appropriateness drops as the prover may accept or reject steps at wrong rubric levels."
+      },
+      {
+        "name": "LeanSide with Follow-up Question Mode",
+        "text": "Speculative variant adding the follow-up clarification questions shown in Figure 13. Higher expressiveness and granularity fit but adds interaction overhead; left as future work in the paper due to complexity."
+      }
+    ],
+    "initialBest": "LeanSide (Full System)",
+    "initialBestDesc": "The full LeanSide system achieves the best balance across all dimensions for the target use case of non-expert undergraduate students seeking verified feedback on natural-language proofs. Its formally verified backbone eliminates hallucination risk, the informalization layer keeps feedback comprehensible, and the ambiguity resolution transparency supports the mutual grounding loop necessary for students to trust and act on the feedback."
+  },
+  "feedback": [
+    {
+      "system": "LeanSide",
+      "variant": "Structured Step-by-Step Input with Lean Backend",
+      "dimension": "efficiency",
+      "agentScore": 2,
+      "humanScore": 1,
+      "reason": "we tested out that it is really hard",
+      "timestamp": "2026-12-18T03:06:00.965Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+      "dimension": "efficiency",
+      "agentScore": 2,
+      "humanScore": 1,
+      "reason": "it requires student to write lean",
+      "timestamp": "2026-12-18T03:06:28.485Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "Structured Step-by-Step Input with Lean Backend",
+      "dimension": "efficiency",
+      "agentScore": 2,
+      "humanScore": 2,
+      "reason": "this one is better. than the second one",
+      "timestamp": "2026-12-18T03:07:01.294Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "LLM-Only Proof Tutor",
+      "dimension": "cognitive_load",
+      "agentScore": 2,
+      "humanScore": 1,
+      "reason": "it is LLM",
+      "timestamp": "2026-12-18T03:09:29.316Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "LLM-Only Proof Tutor",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 4,
+      "humanScore": 5,
+      "reason": "LLM should be the most clean one",
+      "timestamp": "2026-12-18T03:11:55.491Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 5,
+      "humanScore": 2,
+      "reason": "a little bit cleaner than ours because it merge the right panel",
+      "timestamp": "2026-12-18T03:12:23.817Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "Structured Step-by-Step Input with Lean Backend",
+      "dimension": "visual_unobtrusiveness",
+      "agentScore": 4,
+      "humanScore": 5,
+      "reason": "as the input is seperated in muiltiple places",
+      "timestamp": "2026-12-18T03:12:51.797Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "LeanSide Baseline (Current System)",
+      "dimension": "faithfulness_preservation",
+      "agentScore": 0,
+      "humanScore": 4,
+      "reason": "our platform generatlly did this good",
+      "timestamp": "2026-12-18T03:21:36.185Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "LLM-Only Proof Tutor",
+      "dimension": "faithfulness_preservation",
+      "agentScore": 0,
+      "humanScore": 2,
+      "reason": "no LLM will auto correct student mistake",
+      "timestamp": "2026-12-18T03:22:20.964Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+      "dimension": "faithfulness_preservation",
+      "agentScore": 0,
+      "humanScore": 5,
+      "reason": "IDE will not auto correct",
+      "timestamp": "2026-12-18T03:22:34.373Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+      "dimension": "faithfulness_preservation",
+      "agentScore": 0,
+      "humanScore": 0,
+      "reason": "this should be the same as ours for input",
+      "timestamp": "2026-12-18T03:22:44.346Z"
+    },
+    {
+      "system": "LeanSide",
+      "variant": "Structured Step-by-Step Input with Lean Backend",
+      "dimension": "faithfulness_preservation",
+      "agentScore": 0,
+      "humanScore": 0,
+      "reason": "this should be the same as ours",
+      "timestamp": "2026-12-18T03:23:01.130Z"
+    }
+  ],
+  "events": [
+    {
+      "type": "generate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T02:36:36.139Z",
+      "data": {
+        "slug": "leanside-leanside-baseline-current-system-v1",
+        "variant": "LeanSide Baseline (Current System)",
+        "improvement": "The full LeanSide system as described in the paper combines free-form natural-language input, formal Lean verification, and informalized feedback with explicit ambiguity-resolution displays. It achieves maximum expressiveness and verification trustworthiness but imposes meaningful cognitive load through multi-panel feedback (informalization cells, Lean panel, continuation hints) and can produce granularity mismatches when Lean errors operate at a finer level than the student's proof.",
+        "mechanism": "Design variant: LeanSide Baseline (Current System). The full LeanSide system as described in the paper combines free-form natural-language input, formal Lean verification, and informalized feedback with explicit ambiguity-resolution displays. It achieves maximum expressiveness and verification trustworthiness but imposes meaningful cognitive load through multi-panel feedback (informalization cells, Lean panel, continuation hints) and can produce granularity mismatches when Lean errors operate at a finer level than the student's proof.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "faithfulness_preservation",
+          "verification_trustworthiness",
+          "granularity_appropriateness"
+        ],
+        "predictedScores": {
+          "efficiency": 3,
+          "precision": 4,
+          "cognitive_load": 3,
+          "visual_unobtrusiveness": 3,
+          "expressiveness": 5,
+          "verification_trustworthiness": 5,
+          "faithfulness_transparency": 4,
+          "granularity_alignment": 3
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T02:40:19.776Z",
+      "data": {
+        "slug": "leanside-llm-only-proof-tutor-v1",
+        "variant": "LLM-Only Proof Tutor",
+        "improvement": "A pure LLM tutor (e.g., GPT-4 with a math tutoring prompt) accepts any natural-language proof and returns conversational feedback with low cognitive friction and high granularity alignment. However, it provides no machine-checked verification guarantee, making hallucinated approvals of incorrect proofs a serious risk \u2014 the core problem LeanSide was designed to solve.",
+        "mechanism": "Design variant: LLM-Only Proof Tutor. A pure LLM tutor (e.g., GPT-4 with a math tutoring prompt) accepts any natural-language proof and returns conversational feedback with low cognitive friction and high granularity alignment. However, it provides no machine-checked verification guarantee, making hallucinated approvals of incorrect proofs a serious risk \u2014 the core problem LeanSide was designed to solve.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "faithfulness_preservation",
+          "verification_trustworthiness",
+          "granularity_appropriateness"
+        ],
+        "predictedScores": {
+          "efficiency": 4,
+          "precision": 2,
+          "cognitive_load": 2,
+          "visual_unobtrusiveness": 4,
+          "expressiveness": 5,
+          "verification_trustworthiness": 1,
+          "faithfulness_transparency": 2,
+          "granularity_alignment": 4
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T02:43:05.702Z",
+      "data": {
+        "slug": "leanside-lean-ide-with-ai-tactic-suggestions-expert-tool-v1",
+        "variant": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+        "improvement": "Tools like Lean Copilot or LLMStep expose the full Lean proof environment with AI tactic assistance, providing maximal verification trustworthiness and faithfulness (users author Lean directly). However, the steep Lean learning curve, Lean-granularity feedback, and formal syntax requirements make this inaccessible to the undergraduate non-expert audience LeanSide targets, with expressiveness severely constrained to what users can express in Lean syntax.",
+        "mechanism": "Design variant: Lean IDE with AI Tactic Suggestions (Expert Tool). Tools like Lean Copilot or LLMStep expose the full Lean proof environment with AI tactic assistance, providing maximal verification trustworthiness and faithfulness (users author Lean directly). However, the steep Lean learning curve, Lean-granularity feedback, and formal syntax requirements make this inaccessible to the undergraduate non-expert audience LeanSide targets, with expressiveness severely constrained to what users can express in Lean syntax.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "faithfulness_preservation",
+          "verification_trustworthiness",
+          "granularity_appropriateness"
+        ],
+        "predictedScores": {
+          "efficiency": 2,
+          "precision": 5,
+          "cognitive_load": 5,
+          "visual_unobtrusiveness": 2,
+          "expressiveness": 2,
+          "verification_trustworthiness": 5,
+          "faithfulness_transparency": 5,
+          "granularity_alignment": 2
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T02:48:28.100Z",
+      "data": {
+        "slug": "leanside-leanside-minimal-no-ambiguity-display-single-feedback-panel-v1",
+        "variant": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+        "improvement": "This variant retains the full Lean verification backend and free-form input but strips out the ambiguity-resolution display and multi-cell informalization panel, replacing them with a single consolidated feedback message per submission. It reduces cognitive load and visual clutter significantly, but at the cost of faithfulness transparency \u2014 students lose the ability to inspect how individual steps were interpreted and may trust incorrect or misaligned verdicts without a cue to investigate.",
+        "mechanism": "Design variant: LeanSide Minimal (No Ambiguity Display, Single Feedback Panel). This variant retains the full Lean verification backend and free-form input but strips out the ambiguity-resolution display and multi-cell informalization panel, replacing them with a single consolidated feedback message per submission. It reduces cognitive load and visual clutter significantly, but at the cost of faithfulness transparency \u2014 students lose the ability to inspect how individual steps were interpreted and may trust incorrect or misaligned verdicts without a cue to investigate.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "faithfulness_preservation",
+          "verification_trustworthiness",
+          "granularity_appropriateness"
+        ],
+        "predictedScores": {
+          "efficiency": 4,
+          "precision": 3,
+          "cognitive_load": 4,
+          "visual_unobtrusiveness": 5,
+          "expressiveness": 5,
+          "verification_trustworthiness": 5,
+          "faithfulness_transparency": 2,
+          "granularity_alignment": 3
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T02:52:55.721Z",
+      "data": {
+        "slug": "leanside-structured-step-by-step-input-with-lean-backend-v1",
+        "variant": "Structured Step-by-Step Input with Lean Backend",
+        "improvement": "This variant requires students to enter proofs one structured step at a time using a guided form (specifying antecedent, consequent, and justification separately), eliminating most ambiguity resolution upstream and enabling near-perfect faithfulness transparency and granularity alignment. The tradeoff is significantly reduced expressiveness and efficiency \u2014 the interaction becomes more form-filling than free reasoning \u2014 which may inhibit exploratory or creative proof strategies and add friction for students with high mathematical fluency.",
+        "mechanism": "Design variant: Structured Step-by-Step Input with Lean Backend. This variant requires students to enter proofs one structured step at a time using a guided form (specifying antecedent, consequent, and justification separately), eliminating most ambiguity resolution upstream and enabling near-perfect faithfulness transparency and granularity alignment. The tradeoff is significantly reduced expressiveness and efficiency \u2014 the interaction becomes more form-filling than free reasoning \u2014 which may inhibit exploratory or creative proof strategies and add friction for students with high mathematical fluency.",
+        "targetDimensions": [
+          "efficiency",
+          "precision",
+          "cognitive_load",
+          "visual_unobtrusiveness",
+          "expressiveness",
+          "faithfulness_preservation",
+          "verification_trustworthiness",
+          "granularity_appropriateness"
+        ],
+        "predictedScores": {
+          "efficiency": 2,
+          "precision": 5,
+          "cognitive_load": 3,
+          "visual_unobtrusiveness": 4,
+          "expressiveness": 3,
+          "verification_trustworthiness": 5,
+          "faithfulness_transparency": 5,
+          "granularity_alignment": 5
+        },
+        "iteration": 1
+      }
+    },
+    {
+      "type": "re-evaluate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T03:18:25.441Z",
+      "data": {
+        "feedbackUsed": 7,
+        "variants": [
+          {
+            "name": "LeanSide Baseline (Current System)",
+            "scores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 5,
+              "faithfulness_preservation": 4,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "explanation": "The full LeanSide system combines free-form natural-language input with formal Lean verification and explicit ambiguity-resolution displays across multiple panels (informalization cells, Lean panel, continuation hints). This multi-panel layout creates meaningful visual clutter \u2014 the Minimal variant with a merged single panel is only slightly cleaner, implying the baseline is notably cluttered. It achieves maximum expressiveness and verification trustworthiness but imposes cognitive load through its multi-component feedback structure.",
+            "changes": "visual_unobtrusiveness lowered from 3 to 2. The human correction clarified that the Minimal variant (merged right panel) is 'a little bit cleaner than ours,' meaning the baseline must score lower than Minimal. Since Minimal was corrected to 2, the baseline with more panels should be lower, so 2 is the floor here but reflecting it is the most cluttered among LeanSide variants."
+          },
+          {
+            "name": "LLM-Only Proof Tutor",
+            "scores": {
+              "efficiency": 4,
+              "precision": 2,
+              "cognitive_load": 1,
+              "visual_unobtrusiveness": 5,
+              "expressiveness": 5,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 1,
+              "granularity_appropriateness": 4
+            },
+            "explanation": "A pure LLM tutor presents a single conversational interface with no auxiliary panels, formal syntax, or ambiguity displays, making it the cleanest and least cognitively demanding option \u2014 the human correctly noted that LLMs are inherently low-friction and maximally uncluttered. It accepts free-form natural language and returns conversational feedback with no structural barriers. However, it provides zero machine-checked verification, making hallucinated approvals of incorrect proofs a serious and unmitigated risk.",
+            "changes": "cognitive_load lowered from 2 to 1 (human correction: LLM interfaces are the simplest possible interaction paradigm). visual_unobtrusiveness raised from 4 to 5 (human correction: LLM should be the most visually clean variant)."
+          },
+          {
+            "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+            "scores": {
+              "efficiency": 1,
+              "precision": 5,
+              "cognitive_load": 5,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 2,
+              "faithfulness_preservation": 5,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 2
+            },
+            "explanation": "Requiring students to write Lean syntax directly is the most efficiency-penalizing interaction of all variants \u2014 students must learn a formal proof language before they can express any reasoning at all, making this the hardest and slowest to use. The full Lean IDE with its tactic state panels, error underlining, and goal displays also generates significant visual complexity. Maximal verification trustworthiness and faithfulness are achieved since students author Lean directly, but the steep learning curve makes this inaccessible to the undergraduate non-expert audience.",
+            "changes": "efficiency lowered from 2 to 1 (human correction: requiring students to write Lean is even more burdensome than structured form-filling, placing it at the bottom of the efficiency scale)."
+          },
+          {
+            "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+            "scores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 4,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 5,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "explanation": "This variant merges the right-side feedback into a single consolidated panel and removes the ambiguity-resolution display, reducing cognitive overhead compared to the full baseline. However, the human correction clarifies that it is only 'a little bit cleaner' than the baseline \u2014 it still has a split-panel layout (input plus feedback panel), so visual_unobtrusiveness should not be high. Faithfulness transparency remains low since students cannot inspect how their steps were individually interpreted.",
+            "changes": "visual_unobtrusiveness lowered from 5 to 2 (human correction: merging the right panel makes it only slightly cleaner than the baseline, not maximally clean \u2014 it still has a multi-area layout)."
+          },
+          {
+            "name": "Structured Step-by-Step Input with Lean Backend",
+            "scores": {
+              "efficiency": 2,
+              "precision": 5,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 5,
+              "expressiveness": 3,
+              "faithfulness_preservation": 5,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 5
+            },
+            "explanation": "The structured form separates input across multiple dedicated fields (antecedent, consequent, justification), which paradoxically produces a clean, uncluttered visual layout since each element has a designated place and there are no auxiliary ambiguity panels \u2014 the human correctly identified this as maximally visually unobtrusive. However, the form-filling interaction is significantly more cumbersome than free-form input, and the human noted it is better than writing raw Lean but still harder than natural-language entry, warranting an efficiency score of 2. Near-perfect faithfulness and granularity alignment are achieved by eliminating upstream ambiguity.",
+            "changes": "efficiency kept at 2 (human initially corrected to 1, then revised back to 2, confirming it is harder than free-form but better than writing Lean directly). visual_unobtrusiveness raised from 4 to 5 (human correction: separated structured input fields produce a clean, organized layout with no clutter)."
+          }
+        ]
+      }
+    },
+    {
+      "type": "re-evaluate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T03:23:35.184Z",
+      "data": {
+        "feedbackUsed": 12,
+        "variants": [
+          {
+            "name": "LeanSide Baseline (Current System)",
+            "scores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 5,
+              "faithfulness_preservation": 4,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "explanation": "The full LeanSide system combines free-form natural-language input with Lean verification and multi-panel feedback including informalization cells, Lean panel, and continuation hints. It achieves high faithfulness preservation because the system generally handles student intent well and surfaces ambiguity explicitly, and its expressiveness and verification trustworthiness are maximal. The multi-panel UI creates meaningful visual clutter and cognitive load, and granularity mismatches can occur when Lean errors operate at a finer level than the student's proof.",
+            "changes": "faithfulness_preservation updated from the original rubric label confusion (was scored under 'faithfulness_transparency' as 4) \u2014 retained at 4 per human confirmation that the platform generally does this well. No other score changes; visual_unobtrusiveness kept at 3 as the baseline for comparison with other variants."
+          },
+          {
+            "name": "LLM-Only Proof Tutor",
+            "scores": {
+              "efficiency": 4,
+              "precision": 2,
+              "cognitive_load": 1,
+              "visual_unobtrusiveness": 5,
+              "expressiveness": 5,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 1,
+              "granularity_appropriateness": 4
+            },
+            "explanation": "A pure LLM tutor offers the lowest cognitive friction of all variants \u2014 students simply type natural language and receive conversational feedback with no structural overhead, panel management, or formal syntax to learn, justifying a cognitive_load of 1. The interface is maximally clean with no additional UI elements beyond a chat window, earning a visual_unobtrusiveness of 5. LLMs do not aggressively auto-correct student reasoning in the way a formalization pipeline might, but they may subtly reframe it, so faithfulness_preservation is low but nonzero at 2.",
+            "changes": "cognitive_load corrected from 2 to 1 per human feedback (LLM chat is the simplest possible interaction). visual_unobtrusiveness corrected from 4 to 5 per human feedback (cleanest interface). faithfulness_preservation set to 2 per human correction (LLMs don't actively auto-correct mistakes but offer no strong guarantee either)."
+          },
+          {
+            "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+            "scores": {
+              "efficiency": 1,
+              "precision": 5,
+              "cognitive_load": 5,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 2,
+              "faithfulness_preservation": 5,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 2
+            },
+            "explanation": "Requiring students to write Lean syntax directly makes this the least efficient interaction for non-expert undergraduates \u2014 the learning curve alone makes even simple proof steps laborious, justifying an efficiency of 1. Because students author Lean directly, there is no intermediate formalization step that could silently alter their intent, giving maximal faithfulness_preservation of 5. The steep Lean learning curve, formal syntax requirements, and IDE complexity impose the highest cognitive load and visual complexity of all variants.",
+            "changes": "efficiency corrected from 2 to 1 per human feedback (writing Lean is extremely hard for students). faithfulness_preservation set to 5 per human correction (IDE does not auto-correct; student writes Lean directly so intent is fully preserved)."
+          },
+          {
+            "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+            "scores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 4,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 5,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "explanation": "This variant merges feedback into a single panel, which is somewhat cleaner than the full LeanSide baseline but still retains a secondary panel alongside the input area, making it only marginally less cluttered than the baseline \u2014 visual_unobtrusiveness is 2, slightly better than the baseline's 3. By removing the ambiguity-resolution display, students lose transparency into how their steps were interpreted, so faithfulness_preservation drops to 2: the formalization pipeline still silently transforms their input without giving them visibility into that process. Verification trustworthiness remains maximal since the Lean backend is unchanged.",
+            "changes": "visual_unobtrusiveness corrected from 5 to 2 per human feedback (merging the right panel helps but it is still not clean \u2014 only slightly better than baseline). faithfulness_preservation set to 2 per human correction (same input pipeline as baseline but without the ambiguity display, so students cannot inspect or correct misinterpretations \u2014 worse than baseline's 4)."
+          },
+          {
+            "name": "Structured Step-by-Step Input with Lean Backend",
+            "scores": {
+              "efficiency": 2,
+              "precision": 5,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 5,
+              "expressiveness": 3,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 5
+            },
+            "explanation": "The structured form input eliminates ambiguity at the cost of expressive freedom and efficiency \u2014 while the human evaluation confirmed it is better than writing Lean directly (efficiency 2 vs 1), the form-filling interaction still adds significant friction compared to free-form input. Each step being entered in separate structured fields results in a clean, uncluttered visual layout across the screen, earning a visual_unobtrusiveness of 5. Despite the structured input reducing upstream ambiguity, the system still performs auto-formalization mapping student field entries to Lean, so faithfulness_preservation is not guaranteed and is set to 2, consistent with the human correction.",
+            "changes": "efficiency retained at 2 per final human clarification (better than Lean IDE at 1, but still harder than free-form). visual_unobtrusiveness corrected from 4 to 5 per human feedback (structured fields spread across the UI actually feel clean and organized). faithfulness_preservation corrected from 5 to 2 per human feedback (same formalization pipeline as baseline; structured input does not inherently prevent silent alteration of student intent)."
+          }
+        ]
+      }
+    },
+    {
+      "type": "optimize",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T03:26:18.553Z",
+      "data": {
+        "proposals": [
+          {
+            "name": "LeanSide Baseline (Current System)",
+            "currentTotal": 36,
+            "improvement": "Replace the always-visible Lean panel with a collapsible 'Verification Badge' \u2014 a small inline checkmark/X icon next to each proof step that expands on hover/click to show Lean output. Additionally, add a 'Step-level granularity filter' toggle that maps Lean kernel errors up to the student's proof-step abstraction level before display, suppressing sub-tactic noise.",
+            "mechanism": "After submitting a proof step, the user sees a compact colored badge (green \u2713, red \u2717, yellow ?) inline in their natural-language proof editor \u2014 no separate panel is shown by default. Hovering reveals a tooltip with a one-sentence human-readable translation of the Lean result. Clicking expands a drawer below that specific step showing full Lean detail only on demand. The granularity filter (a toggle in settings) causes the system to cluster Lean sub-errors under the student's step label rather than exposing raw tactic-level failures.",
+            "targetDimensions": [
+              "visual_unobtrusiveness",
+              "cognitive_load",
+              "granularity_appropriateness"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 4,
+              "visual_unobtrusiveness": 5,
+              "expressiveness": 5,
+              "faithfulness_preservation": 4,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 34,
+            "tradeoff": "Visual clutter drops substantially and cognitive load improves by hiding Lean detail until requested. Granularity alignment improves because errors are surfaced at step level. Slight risk that hiding the Lean panel reduces perceived trustworthiness for advanced students who want continuous verification visibility, but verification_trustworthiness is unchanged since the Lean backend still runs."
+          },
+          {
+            "name": "LLM-Only Proof Tutor",
+            "currentTotal": 24,
+            "improvement": "Add a lightweight 'Claim Flagging' layer: after each LLM response, an asynchronous symbolic checker (a restricted rule-based engine covering common undergraduate logic laws) automatically tags each claim in the LLM response as 'Verified \u2713', 'Unverified \u26a0', or 'Likely Incorrect \u2717' with a one-line rationale, without blocking the conversational flow.",
+            "mechanism": "The user types a natural-language question or proof step as before. The LLM response appears normally in the chat, but within 1\u20132 seconds each logical claim sentence is annotated with a small colored pill badge. Users can click any badge to see which rule or counterexample the checker used. The checker is not full Lean \u2014 it covers propositional logic, basic set theory, and common number theory rules \u2014 so it surfaces hallucinations in the most common undergraduate cases without requiring any new syntax from the student.",
+            "targetDimensions": [
+              "verification_trustworthiness",
+              "precision",
+              "faithfulness_preservation"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 2,
+              "visual_unobtrusiveness": 4,
+              "expressiveness": 5,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 3,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 27,
+            "tradeoff": "Verification trustworthiness rises from 1 to 3 because hallucinated claims are flagged by a rule-based checker, not just LLM self-assessment. Visual unobtrusiveness drops slightly from 5 to 4 due to inline badges, but the interface remains mostly clean. The checker cannot cover all of mathematics, so trustworthiness cannot reach Lean's level, and cognitive load increases marginally."
+          },
+          {
+            "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+            "currentTotal": 27,
+            "improvement": "Introduce a 'Natural Language Tactic Scaffold' input mode: students write each tactic step as a one-sentence English description (e.g., 'apply commutativity of addition'), and the system auto-generates the Lean tactic, inserts it into the editor, highlights it, and immediately shows verification status \u2014 allowing the student to approve, edit, or reject the generated tactic before it is committed.",
+            "mechanism": "Above each tactic line in the Lean IDE, a small inline text field labeled 'Describe this step in English' appears. The student types a plain-language description and presses Enter. The LLM generates a candidate Lean tactic which is inserted into the editor in a 'pending' highlighted state (yellow background). The Lean kernel runs and displays pass/fail inline. The student clicks 'Accept', 'Edit' (which opens the raw Lean for modification), or 'Reject' (which clears the line and returns focus to the English field). This preserves the student's reasoning intent because they always see and approve the generated tactic.",
+            "targetDimensions": [
+              "efficiency",
+              "cognitive_load",
+              "expressiveness",
+              "granularity_appropriateness"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 5,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 4,
+              "faithfulness_preservation": 4,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 29,
+            "tradeoff": "Efficiency rises substantially because students no longer need to recall Lean syntax \u2014 they describe intent and get a verified candidate. Cognitive load drops from 5 to 3. Expressiveness improves because students can communicate richer mathematical intent in English. Faithfulness preservation improves to 4 because the accept/reject gate ensures students see and approve each formalization. Visual unobtrusiveness remains low due to the full IDE environment, and granularity_appropriateness only improves modestly since Lean kernel-level errors still surface."
+          },
+          {
+            "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+            "currentTotal": 24,
+            "improvement": "Reintroduce faithfulness transparency through a lightweight 'Interpretation Preview' mechanism: before submitting a step to Lean, the system shows a one-line paraphrase of how it interpreted the student's input (e.g., 'Interpreted as: applying the distributive law to expand the left side') with an inline 'That's not what I meant' link \u2014 without adding a full separate ambiguity panel.",
+            "mechanism": "After the student finishes typing a proof step and presses Enter (or pauses for 1.5 seconds), a single unobtrusive line appears directly beneath their input in muted gray text: 'Formalizing as: [plain-English interpretation]'. A small 'Correct this' link sits at the end of the line. If the student clicks 'Correct this', a compact inline dropdown appears offering 2\u20133 alternative interpretations generated by the LLM, or a free-text clarification box. If the student ignores the line, Lean verification proceeds automatically after 2 seconds. This keeps the single-panel layout intact while restoring interpretability.",
+            "targetDimensions": [
+              "faithfulness_preservation",
+              "cognitive_load",
+              "visual_unobtrusiveness"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 4,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 5,
+              "faithfulness_preservation": 3,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 30,
+            "tradeoff": "Faithfulness preservation rises from 2 to 3 because students can now see and correct misinterpretations without navigating a separate panel. Cognitive load improves because the interpretation preview is a single line rather than a full ambiguity panel. Visual unobtrusiveness drops slightly from 2 to 3 (a small improvement) since the added line is minimal. The 'Correct this' interaction adds a small efficiency cost on ambiguous steps but adds no friction on unambiguous ones."
+          },
+          {
+            "name": "Structured Step-by-Step Input with Lean Backend",
+            "currentTotal": 25,
+            "improvement": "Add a 'Step Template Autocomplete' system: each structured input field displays a context-sensitive dropdown of common proof moves for the current proof state (e.g., 'Assume...', 'By contradiction, suppose...', 'Apply [theorem name]...', 'Therefore...'), populated by the LLM reading the current proof context \u2014 allowing students to select and lightly customize a template rather than typing from scratch into every field.",
+            "mechanism": "When the student clicks into a new structured step field, a dropdown immediately appears below it showing 4\u20136 suggested sentence starters ranked by relevance to the current proof state. The student can click one to auto-fill the field with an editable template (e.g., 'Apply [theorem] to [expression] to obtain [result]' with bracketed slots highlighted for quick Tab-navigation and replacement), or ignore the dropdown and type freely. Accepted templates are passed to the Lean backend exactly as entered, preserving student authorship. This reduces the blank-field paralysis that made efficiency score 1 without restricting what students can express.",
+            "targetDimensions": [
+              "efficiency",
+              "expressiveness",
+              "cognitive_load"
+            ],
+            "predictedScores": {
+              "efficiency": 2,
+              "precision": 5,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 5,
+              "expressiveness": 4,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 5
+            },
+            "predictedTotal": 31,
+            "tradeoff": "Efficiency improves from 1 to 2 because template autocomplete reduces the effort of filling each structured field, especially for students who know their intended step but struggle with phrasing. Expressiveness rises from 3 to 4 because students can deviate from templates freely. Cognitive load drops from 3 to 3 (marginal, as fields remain structured). Visual unobtrusiveness is preserved at 5 since the dropdown is contextual and disappears after selection. The autocomplete dropdown adds very minor transient visual noise but does not persist."
+          }
+        ]
+      }
+    },
+    {
+      "type": "generate",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T03:27:41.772Z",
+      "data": {
+        "slug": "leanside-leanside-baseline-current-system-v2",
+        "variant": "LeanSide Baseline (Current System)",
+        "improvement": "Replace the always-visible Lean panel with a collapsible 'Verification Badge' \u2014 a small inline checkmark/X icon next to each proof step that expands on hover/click to show Lean output. Additionally, add a 'Step-level granularity filter' toggle that maps Lean kernel errors up to the student's proof-step abstraction level before display, suppressing sub-tactic noise.",
+        "mechanism": "After submitting a proof step, the user sees a compact colored badge (green \u2713, red \u2717, yellow ?) inline in their natural-language proof editor \u2014 no separate panel is shown by default. Hovering reveals a tooltip with a one-sentence human-readable translation of the Lean result. Clicking expands a drawer below that specific step showing full Lean detail only on demand. The granularity filter (a toggle in settings) causes the system to cluster Lean sub-errors under the student's step label rather than exposing raw tactic-level failures.",
+        "targetDimensions": [
+          "visual_unobtrusiveness",
+          "cognitive_load",
+          "granularity_appropriateness"
+        ],
+        "predictedScores": {
+          "efficiency": 3,
+          "precision": 4,
+          "cognitive_load": 4,
+          "visual_unobtrusiveness": 5,
+          "expressiveness": 5,
+          "faithfulness_preservation": 4,
+          "verification_trustworthiness": 5,
+          "granularity_appropriateness": 4
+        },
+        "iteration": 2
+      }
+    },
+    {
+      "type": "optimize",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T03:33:53.085Z",
+      "data": {
+        "proposals": [
+          {
+            "name": "LeanSide Baseline (Current System)",
+            "currentTotal": 4,
+            "improvement": "Add a 'Proof Intent Anchoring' sidebar that shows the student's original natural-language step alongside its auto-formalized Lean equivalent, with a one-click 'Revert Intent' button that restores the original phrasing if the LLM altered the meaning. Each step displays a small diff-highlight showing exactly what changed during formalization.",
+            "mechanism": "When a student writes a proof step in natural language, the right panel shows a side-by-side card: left side shows their original words (frozen, greyed background), right side shows the Lean translation. A colored dot (green=faithful, yellow=paraphrased, red=meaning-altered) appears next to each step. Students click the dot to see a plain-English explanation of any divergence and choose to accept or revert. Verification status comes from the Lean kernel, not the LLM.",
+            "targetDimensions": [
+              "faithfulness_preservation",
+              "verification_trustworthiness",
+              "granularity_appropriateness"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 4,
+              "faithfulness_preservation": 5,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 31,
+            "tradeoff": "Faithfulness and verification trustworthiness improve significantly because students can see and control exactly what was translated. Cognitive load increases slightly due to the diff display, and visual unobtrusiveness drops a little from the added sidebar information, but the transparency is worth the trade."
+          },
+          {
+            "name": "LLM-Only Proof Tutor",
+            "currentTotal": 8,
+            "improvement": "Introduce a 'Claim Confidence Badge' on each piece of LLM feedback: a small icon distinguishing between (a) LLM-inferred suggestions (orange, labelled 'AI Suggestion') and (b) steps that have been spot-checked against a symbolic verifier or known theorem database (green, labelled 'Verified'). Add a toggle that lets students send any specific step to a lightweight Lean checker and get back a binary pass/fail without leaving the chat interface.",
+            "mechanism": "After the LLM responds, each logical claim in the response is tagged with a colored badge inline. Students hover over a badge to see the confidence rationale. For any orange badge, a 'Check in Lean' micro-button appears; clicking it fires a background Lean call and replaces the badge with a green checkmark or red X within 2-3 seconds. The chat layout is otherwise unchanged \u2014 no new panels.",
+            "targetDimensions": [
+              "verification_trustworthiness",
+              "faithfulness_preservation",
+              "cognitive_load"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 3,
+              "cognitive_load": 2,
+              "visual_unobtransiveness": 5,
+              "expressiveness": 4,
+              "faithfulness_preservation": 3,
+              "verification_trustworthiness": 4,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 27,
+            "tradeoff": "Verification trustworthiness rises substantially because students can ground-truth any claim in Lean without switching tools. Visual cleanliness is preserved since badges are inline and small. Cognitive load remains challenging because the LLM still drives the interaction, but the badges help students know when to trust versus question."
+          },
+          {
+            "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+            "currentTotal": 6,
+            "improvement": "Add a 'Natural Language Scaffold Mode' toggle in the IDE that overlays each Lean tactic line with a collapsible plain-English annotation generated by the LLM and editable by the student. Students write their proof step in English first in an inline ghost-text field; the system auto-suggests the corresponding Lean tactic beneath it, which the student can accept with Tab or manually edit.",
+            "mechanism": "The student sees a split-row editor. They type naturally in the top row of each proof step, see the AI-suggested tactic appear in the bottom row within ~1 second, and press Tab to accept or type to override. The standard Lean infoview panel still shows real-time goal state from the kernel.",
+            "targetDimensions": [
+              "efficiency",
+              "cognitive_load",
+              "expressiveness"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 2,
+              "expressiveness": 4,
+              "faithfulness_preservation": 5,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 29,
+            "tradeoff": "Efficiency and cognitive load improve significantly because students no longer need to know Lean syntax to get started \u2014 they write English and Tab-complete into verified Lean. Expressiveness rises because the natural-language input channel is now fully open. Visual unobtrusiveness drops slightly due to the dual-row layout, and the IDE remains complex for total beginners."
+          },
+          {
+            "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+            "currentTotal": 2,
+            "improvement": "Restore a lightweight, collapsible 'Ambiguity Flag' inline annotation \u2014 not a full panel \u2014 that appears only when the LLM's formalization confidence is below a threshold. This appears as a single underlined word or phrase in the student's input with a hover tooltip explaining the ambiguity, keeping the single-panel layout intact while recovering faithfulness signals.",
+            "mechanism": "The student types a proof step as usual. If the LLM detects ambiguity (e.g. 'clearly' or an underspecified quantifier), that specific word is underlined in amber. Hovering shows a 2-line tooltip: 'I interpreted this as [X]. Click to choose an alternative interpretation.' Clicking opens a small inline dropdown with 2-3 options (not a new panel). The single feedback panel below is otherwise unchanged, preserving the minimal layout.",
+            "targetDimensions": [
+              "faithfulness_preservation",
+              "visual_unobtrusiveness",
+              "cognitive_load"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 3,
+              "faithfulness_preservation": 3,
+              "verification_trustworthiness": 3,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 25,
+            "tradeoff": "Faithfulness preservation recovers substantially because students now see when their intent was reinterpreted, without adding a full panel. Visual unobtrusiveness drops slightly from the baseline minimal design but remains cleaner than the full LeanSide. Cognitive load is well-managed since the tooltip is on-demand only. The tradeoff is that the interaction is slightly more complex than pure minimal."
+          },
+          {
+            "name": "Structured Step-by-Step Input with Lean Backend",
+            "currentTotal": 7,
+            "improvement": "Replace the multi-location distributed input fields with a single unified 'Step Card' \u2014 a vertically stacked card per proof step that consolidates the natural-language justification field, the rule/tactic selector dropdown, and the Lean verification status indicator all in one place. Steps are added by pressing Enter at the bottom of the last card, keeping interaction linear and in one column.",
+            "mechanism": "The student sees a vertical list of Step Cards. Each card has three inline zones: (1) a text field for the natural-language justification, (2) a compact dropdown for selecting the proof rule or tactic type (e.g. 'apply', 'cases', 'induction'), and (3) a small status dot (grey=unchecked, green=verified, red=error) that updates when Lean runs. All interaction happens within the single column \u2014 no switching between separate input areas. Keyboard navigation (Tab between zones, Enter to add next card) keeps it efficient.",
+            "targetDimensions": [
+              "efficiency",
+              "visual_unobtrusiveness",
+              "cognitive_load"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 4,
+              "expressiveness": 3,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 4,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 28,
+            "tradeoff": "Efficiency improves because all input is now in one focused column with keyboard shortcuts, eliminating the multi-location navigation problem. Visual unobtrusiveness improves substantially since input is no longer scattered. Precision is maintained through the rule dropdown. Expressiveness drops slightly because free-form input is constrained by the structured card format, but this is appropriate for a learning context."
+          }
+        ]
+      }
+    },
+    {
+      "type": "optimize",
+      "system": "LeanSide",
+      "timestamp": "2026-12-18T03:35:45.587Z",
+      "data": {
+        "proposals": [
+          {
+            "name": "LeanSide Baseline (Current System)",
+            "currentTotal": 4,
+            "improvement": "Add a 'Reasoning Diff' overlay: when the system auto-formalizes a student's natural-language step, a side-by-side inline annotation highlights exactly what was preserved verbatim vs. what was interpreted, using color-coded underlines (green = preserved, yellow = interpreted, red = altered). The student must click 'Accept' or 'Revise' on any yellow/red segment before proceeding.",
+            "mechanism": "After the student types a proof step and submits it, the natural-language input panel shows the original text with color-coded spans. A thin right-side annotation column shows the corresponding Lean tactic fragment for each span. The student sees immediately which parts of their reasoning were carried through faithfully. If anything is yellow or red, a small inline prompt appears: 'We interpreted this as [X] \u2014 is that what you meant?' with quick-select alternatives. Only after all spans are confirmed does verification run.",
+            "targetDimensions": [
+              "faithfulness_preservation",
+              "granularity_appropriateness",
+              "verification_trustworthiness"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 4,
+              "faithfulness_preservation": 5,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 31,
+            "tradeoff": "Faithfulness and verification trustworthiness rise significantly because students actively confirm interpretations before formal checking. Cognitive load increases slightly due to the confirmation step, and visual unobtrusiveness drops a little from the annotation overlay, but neither is severe since the overlay is inline and contextual rather than a separate panel."
+          },
+          {
+            "name": "LLM-Only Proof Tutor",
+            "currentTotal": 8,
+            "improvement": "Introduce a 'Spot-Check' button per proof step: after the LLM provides feedback on a student's step, a lightweight deterministic checker (a small library of pre-verified lemma patterns for the course) runs in the background and stamps each LLM claim with either a green shield icon (pattern-matched and confirmed) or a grey question mark (LLM inference only, not formally checked). This does not require students to write Lean.",
+            "mechanism": "The student writes their proof step in natural language and receives LLM feedback as usual. Each sentence of feedback now carries a small icon on its right margin: a green shield means the claim was matched against a curated, course-level verified lemma database; a grey '?' means it is purely LLM-generated. Students can hover the shield to see which lemma it matched. No new input is required \u2014 the check happens automatically on render. The UI remains a single scrolling chat-like panel.",
+            "targetDimensions": [
+              "verification_trustworthiness",
+              "faithfulness_preservation",
+              "cognitive_load"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 2,
+              "visual_unobtrusiveness": 4,
+              "expressiveness": 3,
+              "faithfulness_preservation": 2,
+              "verification_trustworthiness": 3,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 24,
+            "tradeoff": "Verification trustworthiness improves from pure LLM to a hybrid signal without requiring any new user action or Lean knowledge. Visual unobtrusiveness drops very slightly from the margin icons, but the clean chat layout is preserved. Cognitive load stays low since the icons are passive. Faithfulness remains limited because the LLM still generates its own interpretations \u2014 the spot-check only validates correctness of claims, not whether they match student intent."
+          },
+          {
+            "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+            "currentTotal": 6,
+            "improvement": "Add a 'Natural Language Bridge' input bar docked above the Lean editor: students type their intended proof step in plain English, and the system generates a ranked list of 3 candidate Lean tactic lines with a one-line rationale each. The student clicks to insert their chosen tactic, reducing the need to know Lean syntax while keeping the full IDE verification pipeline intact.",
+            "mechanism": "Above the standard Lean editor, a persistent single-line text field labeled 'What do you want to prove next?' is always visible. The student types a natural-language intent (e.g., 'use the fact that n is even to substitute'). Within 1\u20132 seconds, a small popover shows three numbered tactic options with brief rationales. The student clicks one and it is inserted at the cursor in the Lean editor. Lean's kernel immediately verifies it. The student can still type Lean directly, so expert users lose nothing.",
+            "targetDimensions": [
+              "efficiency",
+              "cognitive_load",
+              "expressiveness"
+            ],
+            "predictedScores": {
+              "efficiency": 3,
+              "precision": 4,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 4,
+              "faithfulness_preservation": 4,
+              "verification_trustworthiness": 5,
+              "granularity_appropriateness": 3
+            },
+            "predictedTotal": 29,
+            "tradeoff": "Efficiency and cognitive load improve substantially because students no longer need to recall Lean syntax for every step. Expressiveness rises because natural language intents map to a broader space of tactics. Visual unobtrusiveness drops slightly due to the docked bar and popover, but these are compact and ephemeral. Verification trustworthiness remains maximal since all inserted tactics still go through the Lean kernel."
+          },
+          {
+            "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+            "currentTotal": 2,
+            "improvement": "Introduce a 'Step Confidence Ribbon': a narrow horizontal bar beneath each submitted proof step in the single feedback panel, showing a three-zone traffic-light strip (green / yellow / red) that encodes Lean verification status at step granularity. Add a collapsed 'Show interpretation' toggle per step that expands inline to show how the student's text was formalized, restoring faithfulness transparency without permanently cluttering the minimal UI.",
+            "mechanism": "After a student submits a step, the feedback panel shows the step text with a slim colored ribbon (8px tall) beneath it \u2014 green if Lean verified, yellow if partially verified or ambiguous, red if rejected. The ribbon replaces the need for a separate ambiguity panel. A small chevron icon on the right of each step allows the student to expand an inline accordion showing the Lean translation and any ambiguity flags. By default it stays collapsed, preserving the clean single-panel layout. Students only open it when they want to investigate.",
+            "targetDimensions": [
+              "faithfulness_preservation",
+              "visual_unobtrusiveness",
+              "verification_trustworthiness",
+              "granularity_appropriateness"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 3,
+              "cognitive_load": 3,
+              "visual_unobtrusiveness": 3,
+              "expressiveness": 3,
+              "faithfulness_preservation": 3,
+              "verification_trustworthiness": 4,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 27,
+            "tradeoff": "Faithfulness preservation improves because students can now inspect how their text was formalized on demand, rather than having no visibility at all. Verification trustworthiness improves via the step-level Lean status ribbon. Visual unobtrusiveness drops from the idealized minimal state but stays reasonable since accordions are collapsed by default. Cognitive load rises slightly because students now have an optional but meaningful choice to make per step."
+          },
+          {
+            "name": "Structured Step-by-Step Input with Lean Backend",
+            "currentTotal": 7,
+            "improvement": "Replace the multi-location input fields with a single unified 'Step Card' widget: one card per proof step containing a text area for justification, a dropdown for step type (Assumption / Apply Lemma / Case Split / Conclude), and a 'Verify Step' button \u2014 all in one place. Cards stack vertically in a single scrolling column, eliminating the scattered multi-panel input layout that caused low visual unobtrusiveness scores.",
+            "mechanism": "The student sees a vertical list of Step Cards. The active card is highlighted with a subtle border; completed cards are collapsed to a one-line summary with a colored status dot. The student fills in the justification text and selects a step type from the dropdown (which pre-populates a Lean template internally, reducing formalization ambiguity), then clicks 'Verify Step.' Lean runs and the card's status dot updates to green/red within 1\u20132 seconds. A new blank card appears below for the next step. No fields are split across separate panels or sidebars.",
+            "targetDimensions": [
+              "visual_unobtrusiveness",
+              "efficiency",
+              "cognitive_load",
+              "faithfulness_preservation"
+            ],
+            "predictedScores": {
+              "efficiency": 4,
+              "precision": 4,
+              "cognitive_load": 4,
+              "visual_unobtrusiveness": 4,
+              "expressiveness": 3,
+              "faithfulness_preservation": 3,
+              "verification_trustworthiness": 4,
+              "granularity_appropriateness": 4
+            },
+            "predictedTotal": 30,
+            "tradeoff": "Visual unobtrusiveness rises substantially because all input is consolidated into a single scrolling column with collapsed completed steps. Efficiency improves because students no longer navigate between multiple input locations. Cognitive load drops due to the structured card format guiding step type selection. Expressiveness drops slightly because the dropdown constrains step types, but the free-text justification field compensates. Faithfulness preservation improves marginally because the step-type dropdown reduces over-interpretation by the formalization layer."
+          }
+        ]
+      }
+    }
+  ],
+  "snapshots": [
+    {
+      "version": 1,
+      "timestamp": "2026-12-18T01:31:16.713Z",
+      "trigger": "initial",
+      "label": "Initial scores",
+      "table": [
+        {
+          "name": "LeanSide Baseline (Current System)",
+          "scores": {
+            "efficiency": 3,
+            "precision": 4,
+            "cognitive_load": 3,
+            "visual_unobtrusiveness": 3,
+            "expressiveness": 5,
+            "verification_trustworthiness": 5,
+            "faithfulness_transparency": 4,
+            "granularity_alignment": 3
+          },
+          "total": 30,
+          "bold": true
+        },
+        {
+          "name": "LLM-Only Proof Tutor",
+          "scores": {
+            "efficiency": 4,
+            "precision": 2,
+            "cognitive_load": 2,
+            "visual_unobtrusiveness": 4,
+            "expressiveness": 5,
+            "verification_trustworthiness": 1,
+            "faithfulness_transparency": 2,
+            "granularity_alignment": 4
+          },
+          "total": 24,
+          "bold": false
+        },
+        {
+          "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+          "scores": {
+            "efficiency": 2,
+            "precision": 5,
+            "cognitive_load": 5,
+            "visual_unobtrusiveness": 2,
+            "expressiveness": 2,
+            "verification_trustworthiness": 5,
+            "faithfulness_transparency": 5,
+            "granularity_alignment": 2
+          },
+          "total": 28,
+          "bold": false
+        },
+        {
+          "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+          "scores": {
+            "efficiency": 4,
+            "precision": 3,
+            "cognitive_load": 4,
+            "visual_unobtrusiveness": 5,
+            "expressiveness": 5,
+            "verification_trustworthiness": 5,
+            "faithfulness_transparency": 2,
+            "granularity_alignment": 3
+          },
+          "total": 31,
+          "bold": true
+        },
+        {
+          "name": "Structured Step-by-Step Input with Lean Backend",
+          "scores": {
+            "efficiency": 2,
+            "precision": 5,
+            "cognitive_load": 3,
+            "visual_unobtrusiveness": 4,
+            "expressiveness": 3,
+            "verification_trustworthiness": 5,
+            "faithfulness_transparency": 5,
+            "granularity_alignment": 5
+          },
+          "total": 32,
+          "bold": true
+        }
+      ],
+      "explanations": [
+        {
+          "name": "LeanSide Baseline (Current System)",
+          "text": "The full LeanSide system as described in the paper combines free-form natural-language input, formal Lean verification, and informalized feedback with explicit ambiguity-resolution displays. It achieves maximum expressiveness and verification trustworthiness but imposes meaningful cognitive load through multi-panel feedback (informalization cells, Lean panel, continuation hints) and can produce granularity mismatches when Lean errors operate at a finer level than the student's proof."
+        },
+        {
+          "name": "LLM-Only Proof Tutor",
+          "text": "A pure LLM tutor (e.g., GPT-4 with a math tutoring prompt) accepts any natural-language proof and returns conversational feedback with low cognitive friction and high granularity alignment. However, it provides no machine-checked verification guarantee, making hallucinated approvals of incorrect proofs a serious risk \u2014 the core problem LeanSide was designed to solve."
+        },
+        {
+          "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+          "text": "Tools like Lean Copilot or LLMStep expose the full Lean proof environment with AI tactic assistance, providing maximal verification trustworthiness and faithfulness (users author Lean directly). However, the steep Lean learning curve, Lean-granularity feedback, and formal syntax requirements make this inaccessible to the undergraduate non-expert audience LeanSide targets, with expressiveness severely constrained to what users can express in Lean syntax."
+        },
+        {
+          "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+          "text": "This variant retains the full Lean verification backend and free-form input but strips out the ambiguity-resolution display and multi-cell informalization panel, replacing them with a single consolidated feedback message per submission. It reduces cognitive load and visual clutter significantly, but at the cost of faithfulness transparency \u2014 students lose the ability to inspect how individual steps were interpreted and may trust incorrect or misaligned verdicts without a cue to investigate."
+        },
+        {
+          "name": "Structured Step-by-Step Input with Lean Backend",
+          "text": "This variant requires students to enter proofs one structured step at a time using a guided form (specifying antecedent, consequent, and justification separately), eliminating most ambiguity resolution upstream and enabling near-perfect faithfulness transparency and granularity alignment. The tradeoff is significantly reduced expressiveness and efficiency \u2014 the interaction becomes more form-filling than free reasoning \u2014 which may inhibit exploratory or creative proof strategies and add friction for students with high mathematical fluency."
+        }
+      ]
+    },
+    {
+      "version": 2,
+      "timestamp": "2026-12-18T03:25:23.161Z",
+      "trigger": "re-evaluate",
+      "label": "Re-evaluated scores",
+      "table": [],
+      "explanations": []
+    },
+    {
+      "version": 3,
+      "timestamp": "2026-12-18T03:27:41.908Z",
+      "trigger": "generate-apply",
+      "label": "Generated LeanSide Baseline (Current System) (v2)",
+      "table": [],
+      "explanations": []
+    }
+  ],
+  "generatedPages": [
+    {
+      "slug": "leanside-leanside-baseline-current-system-v1",
+      "system": "LeanSide",
+      "variant": "LeanSide Baseline (Current System)",
+      "improvement": "The full LeanSide system as described in the paper combines free-form natural-language input, formal Lean verification, and informalized feedback with explicit ambiguity-resolution displays. It achieves maximum expressiveness and verification trustworthiness but imposes meaningful cognitive load through multi-panel feedback (informalization cells, Lean panel, continuation hints) and can produce granularity mismatches when Lean errors operate at a finer level than the student's proof.",
+      "route": "/api/generated/leanside-leanside-baseline-current-system-v1"
+    },
+    {
+      "slug": "leanside-leanside-minimal-no-ambiguity-display-single-feedback-panel-v1",
+      "system": "LeanSide",
+      "variant": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+      "improvement": "This variant retains the full Lean verification backend and free-form input but strips out the ambiguity-resolution display and multi-cell informalization panel, replacing them with a single consolidated feedback message per submission. It reduces cognitive load and visual clutter significantly, but at the cost of faithfulness transparency \u2014 students lose the ability to inspect how individual steps were interpreted and may trust incorrect or misaligned verdicts without a cue to investigate.",
+      "route": "/api/generated/leanside-leanside-minimal-no-ambiguity-display-single-feedback-panel-v1"
+    },
+    {
+      "slug": "leanside-original",
+      "system": "LeanSide",
+      "variant": "Original",
+      "improvement": "Original re-vibed implementation generated from paper figures",
+      "route": "/api/generated/leanside-original"
+    },
+    {
+      "slug": "leanside-structured-step-by-step-input-with-lean-backend-v1",
+      "system": "LeanSide",
+      "variant": "Structured Step-by-Step Input with Lean Backend",
+      "improvement": "This variant requires students to enter proofs one structured step at a time using a guided form (specifying antecedent, consequent, and justification separately), eliminating most ambiguity resolution upstream and enabling near-perfect faithfulness transparency and granularity alignment. The tradeoff is significantly reduced expressiveness and efficiency \u2014 the interaction becomes more form-filling than free reasoning \u2014 which may inhibit exploratory or creative proof strategies and add friction for students with high mathematical fluency.",
+      "route": "/api/generated/leanside-structured-step-by-step-input-with-lean-backend-v1"
+    },
+    {
+      "slug": "leanside-lean-ide-with-ai-tactic-suggestions-expert-tool-v1",
+      "system": "LeanSide",
+      "variant": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+      "improvement": "Tools like Lean Copilot or LLMStep expose the full Lean proof environment with AI tactic assistance, providing maximal verification trustworthiness and faithfulness (users author Lean directly). However, the steep Lean learning curve, Lean-granularity feedback, and formal syntax requirements make this inaccessible to the undergraduate non-expert audience LeanSide targets, with expressiveness severely constrained to what users can express in Lean syntax.",
+      "route": "/api/generated/leanside-lean-ide-with-ai-tactic-suggestions-expert-tool-v1"
+    },
+    {
+      "slug": "leanside-leanside-baseline-current-system-v2",
+      "system": "LeanSide",
+      "variant": "LeanSide Baseline (Current System)",
+      "improvement": "Replace the always-visible Lean panel with a collapsible 'Verification Badge' \u2014 a small inline checkmark/X icon next to each proof step that expands on hover/click to show Lean output. Additionally, add a 'Step-level granularity filter' toggle that maps Lean kernel errors up to the student's proof-step abstraction level before display, suppressing sub-tactic noise.",
+      "route": "/api/generated/leanside-leanside-baseline-current-system-v2"
+    },
+    {
+      "slug": "leanside-llm-only-proof-tutor-v1",
+      "system": "LeanSide",
+      "variant": "LLM-Only Proof Tutor",
+      "improvement": "A pure LLM tutor (e.g., GPT-4 with a math tutoring prompt) accepts any natural-language proof and returns conversational feedback with low cognitive friction and high granularity alignment. However, it provides no machine-checked verification guarantee, making hallucinated approvals of incorrect proofs a serious risk \u2014 the core problem LeanSide was designed to solve.",
+      "route": "/api/generated/leanside-llm-only-proof-tutor-v1"
+    }
+  ],
+  "summary": {
+    "totalFeedback": 12,
+    "totalEvents": 11,
+    "totalSnapshots": 3,
+    "totalGeneratedPages": 7,
+    "dimensionKeys": [
+      "efficiency",
+      "precision",
+      "cognitive_load",
+      "visual_unobtrusiveness",
+      "expressiveness",
+      "faithfulness_preservation",
+      "verification_trustworthiness",
+      "granularity_appropriateness"
+    ],
+    "variantNames": [],
+    "scoreEvolution": [
+      {
+        "version": 1,
+        "trigger": "initial",
+        "label": "Initial scores",
+        "timestamp": "2026-12-18T01:31:16.713Z",
+        "variantTotals": [
+          {
+            "name": "LeanSide Baseline (Current System)",
+            "total": 30
+          },
+          {
+            "name": "LLM-Only Proof Tutor",
+            "total": 24
+          },
+          {
+            "name": "Lean IDE with AI Tactic Suggestions (Expert Tool)",
+            "total": 28
+          },
+          {
+            "name": "LeanSide Minimal (No Ambiguity Display, Single Feedback Panel)",
+            "total": 31
+          },
+          {
+            "name": "Structured Step-by-Step Input with Lean Backend",
+            "total": 32
+          }
+        ]
+      },
+      {
+        "version": 2,
+        "trigger": "re-evaluate",
+        "label": "Re-evaluated scores",
+        "timestamp": "2026-12-18T03:25:23.161Z",
+        "variantTotals": []
+      },
+      {
+        "version": 3,
+        "trigger": "generate-apply",
+        "label": "Generated LeanSide Baseline (Current System) (v2)",
+        "timestamp": "2026-12-18T03:27:41.908Z",
+        "variantTotals": []
+      }
+    ]
+  }
+}
