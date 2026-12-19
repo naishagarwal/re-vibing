@@ -55,7 +55,7 @@ export async function POST(req: Request) {
       const feedback = clientFeedback ? clientFeedback.filter((fb: any) => fb.system === system) : storedFeedback;
 
       const hasUnscoredVariants = variants.some((v: any) => {
-        const total = v.total ?? Object.values(v.scores || {}).reduce((a: number, b: number) => a + b, 0);
+        const total = v.total ?? (Object.values(v.scores || {}) as number[]).reduce((a, b) => a + b, 0);
         return total === 0;
       });
 
