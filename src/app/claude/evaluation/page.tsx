@@ -459,6 +459,25 @@ function EvaluationContent() {
     const newName = `${opt.name} (v${version})`;
     setGenerating(newName);
 
+    // Add the new variant row immediately so the user sees it with a spinner
+    const newScores: Record<string, number> = {};
+    sysEval.dimensions.forEach(d => {
+      newScores[d.key] = opt.predictedScores?.[d.key] ?? existing.scores[d.key] ?? 0;
+    });
+    const newVariant: Variant = {
+      name: newName, scores: newScores,
+      total: Object.values(newScores).reduce((a, b) => a + b, 0), bold: true,
+    };
+    const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
+    let savedTable: Variant[] = [];
+    let savedExplanations: { name: string; text: string }[] = [];
+    setEvals(prev => prev.map(sys => {
+      if (sys.name !== sysName) return sys;
+      savedTable = [...sys.table, newVariant];
+      savedExplanations = [...sys.explanations, newExplanation];
+      return { ...sys, table: savedTable, explanations: savedExplanations };
+    }));
+
     try {
       const res = await fetch('/api/eval-feedback', {
         method: 'POST',
@@ -483,23 +502,6 @@ function EvaluationContent() {
       showToast(`Generation error: ${e.message}`);
     }
 
-    const newScores: Record<string, number> = {};
-    sysEval.dimensions.forEach(d => {
-      newScores[d.key] = opt.predictedScores?.[d.key] ?? existing.scores[d.key] ?? 0;
-    });
-    const newVariant: Variant = {
-      name: newName, scores: newScores,
-      total: Object.values(newScores).reduce((a, b) => a + b, 0), bold: true,
-    };
-    const newExplanation = { name: newName, text: `${opt.improvement} ${opt.mechanism}` };
-    let savedTable: Variant[] = [];
-    let savedExplanations: { name: string; text: string }[] = [];
-    setEvals(prev => prev.map(sys => {
-      if (sys.name !== sysName) return sys;
-      savedTable = [...sys.table, newVariant];
-      savedExplanations = [...sys.explanations, newExplanation];
-      return { ...sys, table: savedTable, explanations: savedExplanations };
-    }));
     await saveSnapshot(sysName, 'generate-apply', `Generated ${newName}`, savedTable, savedExplanations);
     setGenerating(null);
     showToast(`Generated & applied: ${newName}`);
@@ -1054,7 +1056,7 @@ function EvaluationContent() {
                                   <span className={`text-sm font-bold px-2 py-0.5 rounded ${delta > 0 ? 'bg-green-100 text-green-700' : delta === 0 ? 'bg-gray-100 text-gray-600' : 'bg-red-100 text-red-700'}`}>
                                     {old?.total ?? '?'} → {opt.predictedTotal} ({delta > 0 ? '+' : ''}{delta})
                                   </span>
-                                  <button onClick={() => { generateAndApply(sys.name, opt); setOptimizeResults(prev => { const n = { ...prev, [sys.name]: prev[sys.name].filter((o: any) => o.name !== opt.name) }; if (n[sys.name].length === 0) delete n[sys.name]; return n; }); }}
+                                  <button onClick={async () => { await generateAndApply(sys.name, opt); setOptimizeResults(prev => { const n = { ...prev, [sys.name]: prev[sys.name]?.filter((o: any) => o.name !== opt.name) }; if (!n[sys.name]?.length) delete n[sys.name]; return n; }); }}
                                     disabled={!!generating}
                                     className="bg-emerald-600 text-white text-xs font-bold px-3 py-1 rounded hover:bg-emerald-700 disabled:opacity-60 transition-colors flex items-center gap-1">
                                     {generating ? <><span className="inline-block w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" /> Generating...</> : 'Generate & Apply'}
