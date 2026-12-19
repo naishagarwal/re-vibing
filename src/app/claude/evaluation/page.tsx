@@ -214,7 +214,13 @@ function EvaluationContent() {
         if (sysSnaps && sysSnaps.length > 0) {
           const latest = sysSnaps[sysSnaps.length - 1];
           setViewingVersion(v => ({ ...v, [sys.name]: sysSnaps.length - 1 }));
-          return { ...sys, table: latest.table, explanations: latest.explanations };
+          // Merge any variants from the study that aren't in the snapshot
+          const snapNames = new Set(latest.table.map((r: Variant) => r.name));
+          const missingVariants = sys.table.filter(r => !snapNames.has(r.name));
+          const missingExplanations = sys.explanations.filter(e => !snapNames.has(e.name));
+          const mergedTable = [...latest.table, ...missingVariants];
+          const mergedExplanations = [...latest.explanations, ...missingExplanations];
+          return { ...sys, table: mergedTable, explanations: mergedExplanations };
         }
         fetch('/api/eval-feedback', {
           method: 'POST',
