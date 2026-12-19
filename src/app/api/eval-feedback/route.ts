@@ -91,13 +91,13 @@ You may keep your original score if you have strong justification, but explain y
 
 PROBLEM: ${problem}
 
-RUBRIC (each dimension scored 1-5, higher is better):
+RUBRIC (each dimension scored 1-5, higher is better — STRICTLY 1 to 5, never above 5 or below 1):
 ${JSON.stringify(dimDescriptions, null, 2)}
 
 CURRENT SCORES AND EXPLANATIONS:
 ${currentScores}
 ${feedbackSection}
-Re-score ALL variants on ALL dimensions. For each variant, provide updated scores and a revised explanation that reflects any lessons from the human feedback.
+Re-score ALL variants on ALL dimensions. Each score MUST be an integer from 1 to 5 inclusive. Any score outside this range is invalid. For each variant, provide updated scores and a revised explanation that reflects any lessons from the human feedback.
 
 Respond with ONLY a JSON array:
 [
@@ -126,7 +126,13 @@ Respond with ONLY a JSON array:
         return NextResponse.json({ error: 'Failed to parse response', raw: text.slice(0, 500) }, { status: 500 });
       }
 
-      const updated = JSON.parse(match[0]);
+      const updated = JSON.parse(match[0]).map((v: any) => {
+        const clamped: Record<string, number> = {};
+        for (const [k, val] of Object.entries(v.scores || {})) {
+          clamped[k] = Math.max(1, Math.min(5, Math.round(val as number)));
+        }
+        return { ...v, scores: clamped };
+      });
       await addEvent(system, {
         type: 're-evaluate',
         system,
@@ -164,7 +170,7 @@ Respond with ONLY a JSON array:
 SYSTEM: "${system}"
 PROBLEM: ${problem}
 
-RUBRIC (each dimension scored 1-5, higher is better):
+RUBRIC (each dimension scored 1-5, higher is better — STRICTLY 1 to 5, never above 5 or below 1):
 ${JSON.stringify(dimDescriptions, null, 2)}
 
 CURRENT VARIANTS AND SCORES:
@@ -173,6 +179,7 @@ ${feedbackSection}
 Your task: for each variant, propose a CONCRETE design improvement that would raise its weakest dimension scores without significantly hurting its strengths. Think about what specific interaction mechanism, visual change, or workflow modification would make the variant score higher overall.
 
 Rules:
+- ALL scores (current and predicted) MUST be integers from 1 to 5 inclusive. Never use scores outside this range.
 - Each improvement must be a specific, implementable design change — not vague advice like "make it simpler"
 - Explain the interaction mechanism: what the user sees, does, and experiences differently
 - Predict the new scores after your improvement and explain the tradeoff
@@ -210,7 +217,13 @@ Respond with ONLY a JSON array:
         return NextResponse.json({ error: 'Failed to parse optimization response', raw: text.slice(0, 500) }, { status: 500 });
       }
 
-      const optimized = JSON.parse(match[0]);
+      const optimized = JSON.parse(match[0]).map((v: any) => {
+        const clamped: Record<string, number> = {};
+        for (const [k, val] of Object.entries(v.predictedScores || {})) {
+          clamped[k] = Math.max(1, Math.min(5, Math.round(val as number)));
+        }
+        return { ...v, predictedScores: clamped, predictedTotal: Object.values(clamped).reduce((a, b) => a + b, 0) };
+      });
       await addEvent(system, {
         type: 'optimize',
         system,
