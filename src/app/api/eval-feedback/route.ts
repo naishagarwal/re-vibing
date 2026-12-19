@@ -54,7 +54,12 @@ export async function POST(req: Request) {
       const storedFeedback = await getFeedback(system);
       const feedback = clientFeedback ? clientFeedback.filter((fb: any) => fb.system === system) : storedFeedback;
 
-      if (feedback.length === 0) {
+      const hasUnscoredVariants = variants.some((v: any) => {
+        const total = v.total ?? Object.values(v.scores || {}).reduce((a: number, b: number) => a + b, 0);
+        return total === 0;
+      });
+
+      if (feedback.length === 0 && !hasUnscoredVariants) {
         return NextResponse.json({ error: 'No feedback yet for this system. Click on score cells to provide feedback first, then re-evaluate.' }, { status: 400 });
       }
 
