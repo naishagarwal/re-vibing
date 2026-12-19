@@ -578,24 +578,71 @@ function EvaluationContent() {
     const sysEval = evals.find(e => e.name === sysName);
     if (!sysEval) return;
 
+    const variantName = newVariantName.trim();
+    const variantReasoning = newVariantReasoning.trim();
+
+    // Add with zeros first so the row appears immediately
     const scores: Record<string, number> = {};
     sysEval.dimensions.forEach(d => { scores[d.key] = 0; });
-    const newVariant: Variant = { name: newVariantName.trim(), scores, total: 0 };
-    const newExplanation = { name: newVariantName.trim(), text: newVariantReasoning.trim() };
+    const newVariant: Variant = { name: variantName, scores, total: 0 };
+    const newExplanation = { name: variantName, text: variantReasoning };
 
-    const updatedTable = [...sysEval.table, newVariant];
-    const updatedExplanations = [...sysEval.explanations, newExplanation];
+    let updatedTable = [...sysEval.table, newVariant];
+    let updatedExplanations = [...sysEval.explanations, newExplanation];
 
     setEvals(prev => prev.map(sys => {
       if (sys.name !== sysName) return sys;
       return { ...sys, table: updatedTable, explanations: updatedExplanations };
     }));
-
-    await syncStudyRecord(sysName, updatedTable, updatedExplanations);
     setAddingVariant(null);
     setNewVariantName('');
     setNewVariantReasoning('');
-    showToast(`Added custom variant: ${newVariant.name}`);
+    setGenerating(variantName);
+
+    // Ask Claude to score the new variant
+    try {
+      const dimDescriptions: Record<string, string> = {};
+      sysEval.dimensions.forEach(d => { dimDescriptions[d.key] = d.description; });
+
+      const res = await fetch('/api/eval-feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 're-evaluate',
+          system: sysName,
+          variants: updatedTable,
+          explanations: updatedExplanations,
+          dimensions: sysEval.dimensions.map(d => d.key),
+          dimDescriptions,
+          problem: sysEval.problem,
+          feedback: feedbackLog,
+        }),
+      });
+      const data = await res.json();
+      if (data.updated) {
+        const scored = data.updated.find((u: any) => u.name === variantName);
+        if (scored) {
+          const newScores: Record<string, number> = {};
+          sysEval.dimensions.forEach(d => {
+            newScores[d.key] = scored.scores[d.key] ?? 0;
+          });
+          const total = Object.values(newScores).reduce((a, b) => a + b, 0);
+          const scoredVariant: Variant = { name: variantName, scores: newScores, total };
+
+          updatedTable = updatedTable.map(r => r.name === variantName ? scoredVariant : r);
+          setEvals(prev => prev.map(sys => {
+            if (sys.name !== sysName) return sys;
+            return { ...sys, table: updatedTable, explanations: updatedExplanations };
+          }));
+        }
+      }
+    } catch (e: any) {
+      showToast(`Scoring error: ${e.message}`);
+    }
+
+    await syncStudyRecord(sysName, updatedTable, updatedExplanations);
+    setGenerating(null);
+    showToast(`Added custom variant: ${variantName}`);
   };
 
   const resetStudy = async () => {
