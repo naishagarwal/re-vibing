@@ -926,7 +926,7 @@ function EvaluationContent() {
                       </thead>
                       <tbody className="divide-y">
                         {displayTable.map(row => (
-                          <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${c.row}` : ''}`}>
+                          <tr key={row.name} className={`hover:bg-gray-50 ${row.bold ? `font-bold ${c.row}` : 'text-gray-900'}`}>
                             <td className="p-3">
                               {row.name}
                               {(generatedRoutes[row.name] || row.generatedRoute) && (
