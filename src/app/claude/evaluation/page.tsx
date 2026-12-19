@@ -185,6 +185,8 @@ function EvaluationContent() {
   const [newVariantReasoning, setNewVariantReasoning] = useState('');
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [editingScores, setEditingScores] = useState<string | null>(null);
+  const [pendingScores, setPendingScores] = useState<Record<string, Record<string, number>>>({});
 
   useEffect(() => {
     const loadData = async () => {
@@ -651,6 +653,46 @@ function EvaluationContent() {
     showToast(`Added custom variant: ${variantName}`);
   };
 
+  const startEditScores = (sysName: string) => {
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
+    const initial: Record<string, Record<string, number>> = {};
+    sysEval.table.forEach(row => {
+      initial[row.name] = { ...row.scores };
+    });
+    setPendingScores(initial);
+    setEditingScores(sysName);
+  };
+
+  const saveUserScores = async (sysName: string) => {
+    const sysEval = evals.find(e => e.name === sysName);
+    if (!sysEval) return;
+
+    let savedTable: Variant[] = [];
+    let savedExplanations: { name: string; text: string }[] = [];
+    setEvals(prev => prev.map(sys => {
+      if (sys.name !== sysName) return sys;
+      const newTable = sys.table.map(row => {
+        const userScores = pendingScores[row.name];
+        if (!userScores) return row;
+        const clamped: Record<string, number> = {};
+        sys.dimensions.forEach(d => {
+          clamped[d.key] = Math.max(1, Math.min(5, Math.round(userScores[d.key] ?? row.scores[d.key] ?? 0)));
+        });
+        return { ...row, scores: clamped, total: Object.values(clamped).reduce((a, b) => a + b, 0) };
+      });
+      savedTable = newTable;
+      savedExplanations = sys.explanations;
+      return { ...sys, table: newTable };
+    }));
+
+    setEditingScores(null);
+    setPendingScores({});
+    await saveSnapshot(sysName, 'user-scores', 'User-set scores', savedTable, savedExplanations);
+    await syncStudyRecord(sysName, savedTable, savedExplanations);
+    showToast(`Saved your scores for ${sysName}`);
+  };
+
   const resetStudy = async () => {
     if (!studyId) return;
     setResetting(true);
@@ -902,8 +944,25 @@ function EvaluationContent() {
                         {isLoading && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                         {isLoading ? 'Re-evaluating...' : 'Re-evaluate with Claude'}
                       </button>
+                      {editingScores === sys.name ? (
+                        <>
+                          <button onClick={() => saveUserScores(sys.name)}
+                            className="bg-blue-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-blue-700 transition-colors shadow-sm">
+                            Save My Scores
+                          </button>
+                          <button onClick={() => { setEditingScores(null); setPendingScores({}); }}
+                            className="text-sm text-gray-500 hover:text-gray-800 px-3 py-2">
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button onClick={() => startEditScores(sys.name)}
+                          className="bg-blue-500 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors shadow-sm">
+                          Edit Scores
+                        </button>
+                      )}
                       <button onClick={() => triggerOptimize(sys.name)}
-                        disabled={isOptimizing}
+                        disabled={isOptimizing || editingScores === sys.name}
                         className="bg-emerald-600 text-white text-sm font-bold px-4 py-2 rounded-lg hover:bg-emerald-700 disabled:opacity-60 transition-colors shadow-sm flex items-center gap-2">
                         {isOptimizing && <span className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                         {isOptimizing ? 'Optimizing...' : 'Optimize Variants'}
@@ -999,25 +1058,52 @@ function EvaluationContent() {
                               const score = row.scores?.[d.key] ?? 0;
                               const hasFb = hasFeedback(sys.name, row.name, d.key);
                               const isActive = activeCell?.sys === sys.name && activeCell?.variant === row.name && activeCell?.dim === d.key;
+                              const isEditing = editingScores === sys.name;
+                              const pendingVal = pendingScores[row.name]?.[d.key];
                               return (
                                 <td key={d.key} className="p-3 text-center">
-                                  <button
-                                    onClick={() => {
-                                      setActiveCell({ sys: sys.name, variant: row.name, dim: d.key });
-                                      setFeedbackScore(score);
-                                      setFeedbackReason('');
-                                    }}
-                                    className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all text-sm font-semibold
-                                      ${isActive ? 'ring-2 ring-violet-500 bg-violet-50' : 'hover:bg-violet-50 hover:ring-1 hover:ring-violet-300'}
-                                      ${hasFb ? 'ring-2 ring-amber-400' : ''}`}
-                                    title={hasFb ? 'Has feedback — click to add more' : `Click to give feedback on ${d.label}`}>
-                                    {score}
-                                    {hasFb && <span className="absolute -top-1 -right-1 w-2 h-2 bg-amber-400 rounded-full" />}
-                                  </button>
+                                  {isEditing ? (
+                                    <input
+                                      type="number" min={1} max={5}
+                                      value={pendingVal ?? score}
+                                      onChange={e => {
+                                        const val = parseInt(e.target.value) || 0;
+                                        setPendingScores(prev => ({
+                                          ...prev,
+                                          [row.name]: { ...(prev[row.name] || row.scores), [d.key]: val },
+                                        }));
+                                      }}
+                                      className={`w-12 h-9 text-center text-sm font-semibold rounded-lg border-2 transition-all
+                                        ${pendingVal !== undefined && pendingVal !== score ? 'border-blue-500 bg-blue-50 text-blue-800' : 'border-gray-300 bg-white'}`}
+                                    />
+                                  ) : (
+                                    <button
+                                      onClick={() => {
+                                        setActiveCell({ sys: sys.name, variant: row.name, dim: d.key });
+                                        setFeedbackScore(score);
+                                        setFeedbackReason('');
+                                      }}
+                                      className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all text-sm font-semibold
+                                        ${isActive ? 'ring-2 ring-violet-500 bg-violet-50' : 'hover:bg-violet-50 hover:ring-1 hover:ring-violet-300'}
+                                        ${hasFb ? 'ring-2 ring-amber-400' : ''}`}
+                                      title={hasFb ? 'Has feedback — click to add more' : `Click to give feedback on ${d.label}`}>
+                                      {score}
+                                      {hasFb && <span className="absolute -top-1 -right-1 w-2 h-2 bg-amber-400 rounded-full" />}
+                                    </button>
+                                  )}
                                 </td>
                               );
                             })}
-                            <td className="p-3 text-center bg-gray-100">{row.total}</td>
+                            <td className="p-3 text-center bg-gray-100">
+                              {editingScores === sys.name && pendingScores[row.name]
+                                ? (() => {
+                                    const ps = pendingScores[row.name];
+                                    const t = sys.dimensions.reduce((sum, d) => sum + Math.max(1, Math.min(5, Math.round(ps[d.key] ?? row.scores?.[d.key] ?? 0))), 0);
+                                    const diff = t - row.total;
+                                    return <>{t}{diff !== 0 && <span className={`ml-1 text-xs ${diff > 0 ? 'text-green-600' : 'text-red-600'}`}>({diff > 0 ? '+' : ''}{diff})</span>}</>;
+                                  })()
+                                : row.total}
+                            </td>
                             {(() => {
                               const vi = variantIterations(sys.name, row.name, sys.dimensions);
                               const total = vi.scoreChanges + vi.feedbackCount + vi.generations;
