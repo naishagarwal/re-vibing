@@ -588,7 +588,7 @@ function EvaluationContent() {
     const newExplanation = { name: variantName, text: variantReasoning };
 
     let updatedTable = [...sysEval.table, newVariant];
-    let updatedExplanations = [...sysEval.explanations, newExplanation];
+    const updatedExplanations = [...sysEval.explanations, newExplanation];
 
     setEvals(prev => prev.map(sys => {
       if (sys.name !== sysName) return sys;
